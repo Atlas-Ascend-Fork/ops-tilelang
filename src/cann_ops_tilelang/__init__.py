@@ -64,6 +64,7 @@ __all__ = [
     'get_logits_cur_by_step',
     'get_prompt_logprobs_tensor',
     'get_sum_smaller_probs',
+    'hadamard_transform',
     'kv_index_cat',
     'layer_norm_fn',
     'load_index_kv_cache',
@@ -177,4 +178,11 @@ from .sampling import (
     softmax,
     softmax_and_logsoftmax,
 )
-from .tensor import compute_seqlens_k_zos, gather, gather_engram_tokens_zos, gather_input_ids_zos, unbind
+from .tensor import (
+    compute_seqlens_k_zos,
+    gather,
+    gather_engram_tokens_zos,
+    gather_input_ids_zos,
+    hadamard_transform,
+    unbind,
+)
