@@ -1,12 +1,15 @@
 import tilelang
 from tilelang.ascend import language as T
 
-from cann_ops_tilelang.config import get_num_vector_cores
-
 
 @tilelang.jit(out_idx=None, target='ascend')
 def _select_state_slice_tl_ascend(
-    block_size_kvstore: int, block_size_inference: int, num_layers: int, feature_dim: int, contiguous_tokens: bool
+    block_size_kvstore: int,
+    block_size_inference: int,
+    num_layers: int,
+    feature_dim: int,
+    contiguous_tokens: bool,
+    num_cores: int,
 ) -> None:
     """Create an Ascend AIV kernel for selecting a state-cache slice."""
     cache_layer_stride = T.dynamic('cache_layer_stride')
@@ -15,7 +18,6 @@ def _select_state_slice_tl_ascend(
     tensor_token_stride = T.dynamic('tensor_token_stride')
 
     num_tokens = block_size_inference
-    num_cores = get_num_vector_cores()
     num_stages = 1
     tokens_per_chunk = max(1, min(num_tokens, block_size_kvstore, block_size_inference, 96 * 1024 // feature_dim))
     num_chunks = (num_tokens + tokens_per_chunk - 1) // tokens_per_chunk
@@ -129,6 +131,7 @@ def _load_state_to_cache_tl_ascend(
     num_layers: int,
     feature_dim: int,
     contiguous_tokens: bool,
+    num_cores: int,
 ) -> None:
     """Create an Ascend AIV kernel for loading state into the cache."""
     cache_layer_stride = T.dynamic('cache_layer_stride')
@@ -137,7 +140,6 @@ def _load_state_to_cache_tl_ascend(
     tensor_token_stride = T.dynamic('tensor_token_stride')
 
     num_tokens_to_store = min(block_size_inference, block_size_kvstore)
-    num_cores = get_num_vector_cores()
     # Double buffering triggers a Bisheng 15.0.5 UB dead-store pass crash.
     num_stages = 1
 

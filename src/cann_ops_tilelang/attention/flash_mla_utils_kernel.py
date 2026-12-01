@@ -4,8 +4,6 @@
 import tilelang
 from tilelang.ascend import language as T
 
-from cann_ops_tilelang.config import get_num_vector_cores
-
 _UB_BUDGET_BYTES = 200 * 1024
 
 
@@ -22,6 +20,7 @@ def _convert_kv_index_tl_ascend(
     k: int,
     n: int,
     block_size: int,
+    num_cores: int,
 ) -> None:
     """Single kernel with compile-time specialization: layouts where k is a
     multiple of 64 and n a multiple of 8 use BR-task batches with flat
@@ -30,7 +29,6 @@ def _convert_kv_index_tl_ascend(
     Both share the same SIMD vgather2 core; blk_ub is padded to >=VL
     elements so vgather2's 64-lane span stays inside one version slot."""
     b = T.dynamic('b')
-    num_cores = get_num_vector_cores()
     vector_length = 64
     index_tile_size = (k + vector_length - 1) // vector_length * vector_length
     table_tile_size = max(n, vector_length)

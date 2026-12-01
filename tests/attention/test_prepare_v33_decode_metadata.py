@@ -4,8 +4,21 @@ from typing import Any
 import pytest
 import torch
 
-from cann_ops_tilelang.attention.prepare_v33_decode_metadata import prepare_v33_decode_metadata
+from cann_ops_tilelang import config
+from cann_ops_tilelang.attention.prepare_v33_decode_metadata import V33_MUTABLE_OUTPUTS, prepare_v33_decode_metadata
 from cann_ops_tilelang.config import get_device
+from tests.attention.graph_test_utils import (
+    CORE_CONFIG_PHASES,
+    apply_core_phase,
+    assert_capture_and_replay,
+    assert_core_config_graphs,
+    assert_kernel_core_counts,
+    capture_graph_events,
+    core_configuration_session,
+    decode_compile_inputs,
+    decode_compile_outputs,
+    track_kernel_cores,
+)
 
 pytestmark = pytest.mark.npu
 
@@ -427,3 +440,85 @@ def test_prepare_v33_decode_metadata_bench(
         params={'max_seqlen_q': max_seqlen_q, 'n_seq': n_seq},
         time_us=t_us,
     )
+
+
+@torch.inference_mode()
+def test_prepare_v33_decode_metadata_compile():
+    compiled = torch.compile(prepare_v33_decode_metadata, backend='npugraph_ex', fullgraph=True, dynamic=False)
+    sq, sk, cu, blocks, offsets, placeholder = decode_compile_inputs()
+    state_ids = torch.tensor([2, 3], dtype=torch.int32, device='npu')
+    outputs = decode_compile_outputs(V33_MUTABLE_OUTPUTS)
+    events = []
+    for step in range(3):
+        if step == 1:
+            sk.add_(1)
+            state_ids.add_(1)
+        if step == 2:
+            sk = sk.clone().add_(1)
+            state_ids = state_ids.clone().add_(1)
+            outputs = decode_compile_outputs(V33_MUTABLE_OUTPUTS)
+        expected = {name: value.clone() for name, value in outputs.items()}
+        common = (sq, sk, cu, blocks, offsets, state_ids, placeholder)
+        settings = dict(max_seqlen_q=2, max_num_blocks=2, window_size=8, swa_block_size=16, block_size=128)
+        prepare_v33_decode_metadata_ref(*common, *(expected[name] for name in V33_MUTABLE_OUTPUTS), **settings)
+        with capture_graph_events(events):
+            result = compiled(*common, *(outputs[name] for name in V33_MUTABLE_OUTPUTS), **settings)
+        assert result is None
+        for name in V33_MUTABLE_OUTPUTS:
+            assert torch.equal(outputs[name], expected[name]), name
+    assert_capture_and_replay(events)
+
+
+def test_prepare_v33_decode_metadata_opcheck():
+    sq, sk, cu, blocks, offsets, placeholder = decode_compile_inputs()
+    state_ids = torch.tensor([2, 3], dtype=torch.int32, device='npu')
+    outputs = decode_compile_outputs(V33_MUTABLE_OUTPUTS)
+    torch.library.opcheck(
+        prepare_v33_decode_metadata,
+        (sq, sk, cu, blocks, offsets, state_ids, placeholder, *(outputs[name] for name in V33_MUTABLE_OUTPUTS)),
+        kwargs=dict(max_seqlen_q=2, max_num_blocks=2, window_size=8, swa_block_size=16, block_size=128),
+        test_utils=('test_schema', 'test_faketensor'),
+    )
+
+
+@pytest.mark.parametrize('n_seq', [0, 2, 64, 256])
+@torch.inference_mode()
+def test_prepare_v33_decode_metadata_compile_core_config(n_seq, monkeypatch):
+    with core_configuration_session(monkeypatch) as (default_ai_cores, environment):
+        kernels = track_kernel_cores(
+            environment, 'prepare_v33_decode_metadata', '_prepare_v33_decode_metadata_tl_ascend', n_seq=n_seq
+        )
+        compiled = torch.compile(prepare_v33_decode_metadata, backend='npugraph_ex', fullgraph=True, dynamic=False)
+        sq, sk, cu, blocks, offsets, placeholder = decode_compile_inputs(n_seq)
+        state_ids = (torch.arange(n_seq, dtype=torch.int32, device='npu') % 8) + 2
+        outputs = decode_compile_outputs(V33_MUTABLE_OUTPUTS, total_q=int(sq.sum().item()))
+        common = (sq, sk, cu, blocks, offsets, state_ids, placeholder)
+        settings = dict(max_seqlen_q=2, max_num_blocks=2, window_size=8, swa_block_size=16, block_size=128)
+        events, observations = [], []
+        for phase in CORE_CONFIG_PHASES:
+            apply_core_phase(phase, default_ai_cores, environment)
+            sk.add_(1)
+            state_ids.add_(1)
+            expected = {name: value.cpu().clone() for name, value in outputs.items()}
+            if n_seq:
+                prepare_v33_decode_metadata_ref(
+                    *(tensor.cpu() for tensor in common), *(expected[name] for name in V33_MUTABLE_OUTPUTS), **settings
+                )
+            before = tuple(tensor.clone() for tensor in common)
+            with capture_graph_events(events):
+                result = compiled(*common, *(outputs[name] for name in V33_MUTABLE_OUTPUTS), **settings)
+            assert result is None
+            for name in V33_MUTABLE_OUTPUTS:
+                assert torch.equal(outputs[name].cpu(), expected[name]), (phase, name)
+            assert all(torch.equal(actual, want) for actual, want in zip(common, before, strict=True))
+            observations.append((phase, config.get_num_vector_cores(), events[-1]))
+            if n_seq:
+                assert_kernel_core_counts(kernels, max_tasks=n_seq)
+            else:
+                assert not kernels
+        assert_core_config_graphs(observations, has_work=n_seq > 0)
+        if n_seq == 0:
+            environment.setenv('OPS_TILELANG_NUM_VECTOR_CORES', 'abc')
+            config.clear_runtime_caches()
+            assert compiled(*common, *(outputs[name] for name in V33_MUTABLE_OUTPUTS), **settings) is None
+            assert all(tensor.numel() == 0 for tensor in outputs.values())

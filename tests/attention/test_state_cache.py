@@ -4,8 +4,19 @@ from typing import Any
 import pytest
 import torch
 
+from cann_ops_tilelang import config
 from cann_ops_tilelang.attention.state_cache import load_state_to_cache, select_state_slice
 from cann_ops_tilelang.config import get_device
+from tests.attention.graph_test_utils import (
+    CORE_CONFIG_PHASES,
+    apply_core_phase,
+    assert_capture_and_replay,
+    assert_core_config_graphs,
+    assert_kernel_core_counts,
+    capture_graph_events,
+    core_configuration_session,
+    track_kernel_cores,
+)
 
 pytestmark = pytest.mark.npu
 
@@ -228,3 +239,65 @@ def test_load_state_to_cache_benchmark(
         time_us=t_us,
         extras={'bandwidth_gbs': total_bytes / 1000000000.0 / (t_us / 1000000.0)},
     )
+
+
+@pytest.mark.parametrize('name', ['load_state_to_cache', 'select_state_slice'])
+@torch.inference_mode()
+def test_state_cache_compile(name):
+    op = load_state_to_cache if name == 'load_state_to_cache' else select_state_slice
+    ref = load_state_to_cache_ref if name == 'load_state_to_cache' else select_state_slice_ref
+    compiled = torch.compile(op, backend='npugraph_ex', fullgraph=True, dynamic=False)
+    state = torch.arange(2 * 5 * 8, dtype=torch.int32, device='npu').to(torch.uint8).view(2, 5, 8)
+    cache = torch.arange(2 * 7 * 8, dtype=torch.int32, device='npu').to(torch.uint8).view(2, 7, 8)
+    events = []
+    for step in range(3):
+        if step == 1:
+            state.add_(3)
+            cache.add_(5)
+        if step == 2:
+            state = state.clone().add_(7)
+            cache = cache.clone().add_(11)
+        expected_state, expected_cache = (state.clone(), cache.clone())
+        ref(expected_state, expected_cache, 8)
+        with capture_graph_events(events):
+            result = compiled(state, cache, 8)
+        assert result is None
+        assert torch.equal(state, expected_state)
+        assert torch.equal(cache, expected_cache)
+    assert_capture_and_replay(events)
+
+
+@pytest.mark.parametrize('op', [load_state_to_cache, select_state_slice])
+def test_state_cache_opcheck(op):
+    state = torch.zeros((2, 5, 8), dtype=torch.uint8, device='npu')
+    cache = torch.zeros((2, 7, 8), dtype=torch.uint8, device='npu')
+    torch.library.opcheck(op, (state, cache, 8), test_utils=('test_schema', 'test_faketensor'))
+
+
+@pytest.mark.parametrize('name', ['load_state_to_cache', 'select_state_slice'])
+@pytest.mark.parametrize('last_hit_position', [0, 8])
+@pytest.mark.parametrize('many_layers', [False, True])
+@torch.inference_mode()
+def test_state_cache_compile_core_config(name, last_hit_position, many_layers, monkeypatch):
+    op = load_state_to_cache if name == 'load_state_to_cache' else select_state_slice
+    ref = load_state_to_cache_ref if name == 'load_state_to_cache' else select_state_slice_ref
+    with core_configuration_session(monkeypatch) as (default_ai_cores, environment):
+        kernels = track_kernel_cores(environment, 'state_cache', f'_{name}_tl_ascend')
+        compiled = torch.compile(op, backend='npugraph_ex', fullgraph=True, dynamic=False)
+        num_layers = 2 * default_ai_cores + 1 if many_layers else 2
+        state = torch.arange(num_layers * 5 * 8, dtype=torch.int32, device='npu').to(torch.uint8).view(num_layers, 5, 8)
+        cache = torch.arange(num_layers * 7 * 8, dtype=torch.int32, device='npu').to(torch.uint8).view(num_layers, 7, 8)
+        events, observations = [], []
+        for phase in CORE_CONFIG_PHASES:
+            apply_core_phase(phase, default_ai_cores, environment)
+            state.add_(3)
+            cache.add_(5)
+            expected_state, expected_cache = state.clone(), cache.clone()
+            ref(expected_state, expected_cache, last_hit_position)
+            with capture_graph_events(events):
+                result = compiled(state, cache, last_hit_position)
+            assert result is None
+            assert torch.equal(state, expected_state) and torch.equal(cache, expected_cache)
+            observations.append((phase, config.get_num_vector_cores(), events[-1]))
+            assert_kernel_core_counts(kernels, max_tasks=num_layers)
+        assert_core_config_graphs(observations)

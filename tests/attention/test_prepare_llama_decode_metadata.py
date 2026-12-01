@@ -4,8 +4,21 @@ from typing import Any
 import pytest
 import torch
 
+from cann_ops_tilelang import config
 from cann_ops_tilelang.attention.prepare_llama_decode_metadata import prepare_llama_decode_metadata
 from cann_ops_tilelang.config import get_device
+from tests.attention.graph_test_utils import (
+    CORE_CONFIG_PHASES,
+    apply_core_phase,
+    assert_capture_and_replay,
+    assert_core_config_graphs,
+    assert_kernel_core_counts,
+    capture_graph_events,
+    core_configuration_session,
+    decode_compile_inputs,
+    decode_compile_outputs,
+    track_kernel_cores,
+)
 
 pytestmark = pytest.mark.npu
 
@@ -288,3 +301,111 @@ def test_prepare_llama_decode_metadata_bench(
         params={'max_seqlen_q': max_seqlen_q, 'n_seq': n_seq},
         time_us=t_us,
     )
+
+
+@torch.inference_mode()
+def test_prepare_llama_decode_metadata_compile():
+    compiled = torch.compile(prepare_llama_decode_metadata, backend='npugraph_ex', fullgraph=True, dynamic=False)
+    sq, sk, cu, blocks, offsets, placeholder = decode_compile_inputs()
+    outputs = decode_compile_outputs(LLAMA_COMPILE_OUTPUTS)
+    events = []
+    for step in range(3):
+        if step == 1:
+            sk.add_(1)
+            blocks.add_(2)
+        if step == 2:
+            sk = sk.clone().add_(1)
+            blocks = blocks.clone().add_(2)
+            outputs = decode_compile_outputs(LLAMA_COMPILE_OUTPUTS)
+        expected = prepare_llama_decode_metadata_ref(
+            sq, sk, blocks, offsets, placeholder, 3, max_num_blocks=2, block_size=128, force_load_balance=False
+        )
+        args = (sq, sk, cu, blocks, offsets, placeholder, *(outputs[name] for name in LLAMA_COMPILE_OUTPUTS))
+        with capture_graph_events(events):
+            result = compiled(*args, max_seqlen_q=2, max_num_blocks=2, block_size=128)
+        assert result is None
+        for name in LLAMA_COMPILE_OUTPUTS:
+            actual = outputs[name]
+            want = expected[name].to('npu')
+            if name == 'block_tables_out':
+                assert torch.equal(actual[..., : want.shape[-1]], want)
+            else:
+                assert torch.equal(actual, want)
+    assert_capture_and_replay(events)
+
+
+LLAMA_COMPILE_OUTPUTS = (
+    'positions',
+    'valid_token_mask',
+    'gate_force_random',
+    'fix_routing_mask',
+    'context_lens',
+    'slot_mapping_store',
+    'query_indices',
+    'block_tables_out',
+)
+
+
+def test_prepare_llama_decode_metadata_opcheck():
+    common = decode_compile_inputs()
+    outputs = decode_compile_outputs(LLAMA_COMPILE_OUTPUTS)
+    torch.library.opcheck(
+        prepare_llama_decode_metadata,
+        (*common, *(outputs[name] for name in LLAMA_COMPILE_OUTPUTS)),
+        kwargs=dict(max_seqlen_q=2, max_num_blocks=2, block_size=128),
+        test_utils=('test_schema', 'test_faketensor'),
+    )
+
+
+def _assert_llama_compile_outputs(outputs, expected, phase):
+    for name in LLAMA_COMPILE_OUTPUTS:
+        actual = outputs[name].cpu()
+        want = expected[name]
+        if name == 'block_tables_out':
+            actual = actual[:, : want.shape[1]]
+        assert torch.equal(actual, want), (phase, name)
+
+
+@pytest.mark.parametrize('n_seq', [2, 64, 256])
+@torch.inference_mode()
+def test_prepare_llama_decode_metadata_compile_core_config(n_seq, monkeypatch):
+    with core_configuration_session(monkeypatch) as (default_ai_cores, environment):
+        kernels = track_kernel_cores(
+            environment, 'prepare_llama_decode_metadata', '_prepare_llama_decode_metadata_tl_ascend'
+        )
+        compiled = torch.compile(prepare_llama_decode_metadata, backend='npugraph_ex', fullgraph=True, dynamic=False)
+        sq, sk, cu, blocks, offsets, placeholder = decode_compile_inputs(n_seq)
+        total_q = int(sq.sum().item())
+        outputs = decode_compile_outputs(LLAMA_COMPILE_OUTPUTS, total_q=total_q)
+        events, observations = [], []
+        for phase in CORE_CONFIG_PHASES:
+            apply_core_phase(phase, default_ai_cores, environment)
+            sk.add_(1)
+            blocks.add_(2)
+            expected = prepare_llama_decode_metadata_ref(
+                sq,
+                sk,
+                blocks,
+                offsets,
+                placeholder,
+                total_q,
+                max_num_blocks=2,
+                block_size=128,
+                force_load_balance=False,
+            )
+            common = (sq, sk, cu, blocks, offsets, placeholder)
+            before = tuple(tensor.clone() for tensor in common)
+            with capture_graph_events(events):
+                result = compiled(
+                    *common,
+                    *(outputs[name] for name in LLAMA_COMPILE_OUTPUTS),
+                    max_seqlen_q=2,
+                    max_num_blocks=2,
+                    block_size=128,
+                )
+            assert result is None
+            _assert_llama_compile_outputs(outputs, expected, phase)
+            assert all(torch.equal(actual, want) for actual, want in zip(common, before, strict=True))
+            observations.append((phase, config.get_num_vector_cores(), events[-1]))
+            assert_kernel_core_counts(kernels)
+        assert_core_config_graphs(observations)

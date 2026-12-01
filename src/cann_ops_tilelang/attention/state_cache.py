@@ -1,10 +1,10 @@
 import torch
 
 from cann_ops_tilelang.attention.state_cache_kernel import _load_state_to_cache_tl_ascend, _select_state_slice_tl_ascend
-from cann_ops_tilelang.config import require_ascend
+from cann_ops_tilelang.config import get_num_vector_cores, require_ascend
 
 
-def select_state_slice(state_tensor: torch.Tensor, state_cache: torch.Tensor, last_hit_position: int) -> None:
+def _select_state_slice_impl(state_tensor: torch.Tensor, state_cache: torch.Tensor, last_hit_position: int) -> None:
     require_ascend()
     _validate_state_tensors(state_tensor, state_cache, last_hit_position)
     num_layers, block_size_kvstore, feature_dim = state_cache.shape
@@ -13,15 +13,10 @@ def select_state_slice(state_tensor: torch.Tensor, state_cache: torch.Tensor, la
         feature_dim > 1 and state_tensor.stride(1) == feature_dim and (state_cache.stride(1) == feature_dim)
     )
     kernel = _select_state_slice_tl_ascend(
-        block_size_kvstore, block_size_inference, num_layers, feature_dim, contiguous_tokens
+        block_size_kvstore, block_size_inference, num_layers, feature_dim, contiguous_tokens, get_num_vector_cores()
     )
-    return kernel(state_tensor, state_cache, last_hit_position)
-
-
-def load_state_to_cache(state_tensor: torch.Tensor, state_cache: torch.Tensor, last_hit_position: int) -> None:
-    require_ascend()
-    _validate_state_tensors(state_tensor, state_cache, last_hit_position)
-    return _load_state_to_cache_impl(state_tensor, state_cache, last_hit_position)
+    kernel(state_tensor, state_cache, last_hit_position)
+    return None
 
 
 def _validate_state_tensors(
@@ -58,12 +53,37 @@ def _load_state_to_cache_impl(
     state_cache: torch.Tensor,
     last_hit_position: int,
 ) -> None:
+    _validate_state_tensors(state_tensor, state_cache, last_hit_position)
+    require_ascend()
     num_layers, block_size_kvstore, feature_dim = state_cache.shape
     _, block_size_inference, _ = state_tensor.shape
     contiguous_tokens = (
         feature_dim > 1 and state_tensor.stride(1) == feature_dim and state_cache.stride(1) == feature_dim
     )
     kernel = _load_state_to_cache_tl_ascend(
-        block_size_kvstore, block_size_inference, num_layers, feature_dim, contiguous_tokens
+        block_size_kvstore, block_size_inference, num_layers, feature_dim, contiguous_tokens, get_num_vector_cores()
     )
-    return kernel(state_tensor, state_cache, last_hit_position)
+    kernel(state_tensor, state_cache, last_hit_position)
+    return None
+
+
+@torch.library.custom_op('cann_ops_tilelang::select_state_slice', mutates_args=('state_tensor',))
+def select_state_slice(state_tensor: torch.Tensor, state_cache: torch.Tensor, last_hit_position: int) -> None:
+    return _select_state_slice_impl(state_tensor, state_cache, last_hit_position)
+
+
+@select_state_slice.register_fake
+def _select_state_slice_fake(state_tensor, state_cache, last_hit_position):
+    _validate_state_tensors(state_tensor, state_cache, last_hit_position)
+    return None
+
+
+@torch.library.custom_op('cann_ops_tilelang::load_state_to_cache', mutates_args=('state_cache',))
+def load_state_to_cache(state_tensor: torch.Tensor, state_cache: torch.Tensor, last_hit_position: int) -> None:
+    return _load_state_to_cache_impl(state_tensor, state_cache, last_hit_position)
+
+
+@load_state_to_cache.register_fake
+def _load_state_to_cache_fake(state_tensor, state_cache, last_hit_position):
+    _validate_state_tensors(state_tensor, state_cache, last_hit_position)
+    return None

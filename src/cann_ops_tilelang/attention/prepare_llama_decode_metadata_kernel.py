@@ -3,8 +3,6 @@
 import tilelang
 from tilelang.ascend import language as T
 
-from cann_ops_tilelang.config import get_num_vector_cores
-
 
 @tilelang.jit(
     out_idx=None,
@@ -19,13 +17,13 @@ def _prepare_llama_decode_metadata_tl_ascend(
     max_num_blocks: int,
     block_size: int,
     force_load_balance: bool,
+    num_cores: int,
     balance_sequences: bool = False,
     num_stages: int = 1,
 ) -> None:
     n_seq = T.dynamic('n_seq')
     total_q = T.dynamic('total_q')
     total_blocks = T.dynamic('total_blocks')
-    num_cores = get_num_vector_cores()
 
     @T.prim_func
     def _prepare_llama_decode_metadata(
