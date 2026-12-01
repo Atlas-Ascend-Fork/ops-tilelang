@@ -2,7 +2,6 @@ import tilelang
 from tilelang.ascend import language as T
 from tilelang.ascend.language import simd as S
 
-from cann_ops_tilelang.config import get_num_vector_cores
 from cann_ops_tilelang.utils import align_up
 
 
@@ -18,8 +17,9 @@ def get_swiglu_backward_kernel(
     act_x_grad_dtype: T.dtype,
     out_dtype: T.dtype,
     do_recompute: bool = False,
+    *,
+    num_cores: int,
 ):
-    num_cores = get_num_vector_cores()
     num_stages = 2
     vec_size = 64  # SIMD vector length (float32 lanes per vreg)
 

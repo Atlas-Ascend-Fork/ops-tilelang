@@ -49,6 +49,8 @@ __all__ = [
     'swiglu_backward',
     'swiglu_forward',
     'swiglu_forward_and_per_token_cast',
+    'swiglu_forward_and_per_token_cast_with_clamped_count',
+    'swiglu_forward_with_clamped_count',
     'unpack_from_e2m1fn_x2',
     'apply_token_bitmask_inplace',
     'attn_rel_h_rel_w',
@@ -164,6 +166,8 @@ from .quant import (
     swiglu_backward,
     swiglu_forward,
     swiglu_forward_and_per_token_cast,
+    swiglu_forward_and_per_token_cast_with_clamped_count,
+    swiglu_forward_with_clamped_count,
     unpack_from_e2m1fn_x2,
 )
 from .sampling import (

@@ -191,3 +191,106 @@ def test_swiglu_backward_and_per_token_cast_benchmark(benchmark_timer, benchmark
         time_us=t_us,
         bandwidth_gbs=num_bytes / t_us / 1e3,
     )
+
+
+@pytest.mark.parametrize(
+    ('weighted', 'recompute', 'fmt'),
+    [
+        (False, False, 'bf16'),
+        (False, True, 'fp32'),
+        (True, False, 'fp32'),
+        (True, True, 'bf16'),
+    ],
+)
+@torch.inference_mode()
+def test_swiglu_backward_compile(weighted, recompute, fmt):
+    from tests.testing.quant import call_quant_graph, check_quant_graph_replay, compile_quant_graph
+
+    compiled = compile_quant_graph(cann_ops_tilelang.swiglu_backward)
+    dtype = str_to_dtype(fmt)
+    x = torch.randn((128, 512), dtype=dtype, device=get_device())
+    grad = torch.randn((128, 256), dtype=dtype, device=x.device)
+    weights = torch.rand(128, device=x.device) if weighted else None
+    kw = dict(
+        topk_weights=weights,
+        routed_scaling_factor=2.5 if weighted else None,
+        clamp_value=0.5 if weighted else None,
+        do_recompute=recompute,
+    )
+    records = []
+    for step in range(3):
+        if step == 1:
+            x.mul_(-1.5)
+            grad.neg_()
+            if weighted:
+                weights.add_(0.25)
+        elif step == 2:
+            x = torch.randn_like(x)
+            grad = torch.randn_like(grad)
+        snapshots = (x.clone(), grad.clone())
+        reference = swiglu_backward_ref(
+            x.float().clone(),
+            grad,
+            topk_weights=weights,
+            routed_scaling_factor=kw['routed_scaling_factor'],
+            clamp_value=kw['clamp_value'],
+        )
+        expected = [reference[0].to(dtype)]
+        if weighted:
+            expected.append(reference[1])
+        if recompute:
+            expected.append(reference[-1].to(dtype))
+        result, events = call_quant_graph(compiled, x, grad, fmt, **kw)
+        records.append(events)
+        _check_swiglu_compile_outputs(result, expected, weighted)
+        assert_equal(x, snapshots[0])
+        assert_equal(grad, snapshots[1])
+        del result
+    check_quant_graph_replay(records)
+    torch.library.opcheck(
+        torch.ops.cann_ops_tilelang.swiglu_backward.default,
+        (x, grad, fmt, None, weights, 2.5 if weighted else None, 0.5 if weighted else None, recompute),
+        test_utils=('test_schema', 'test_faketensor'),
+    )
+
+
+def _check_swiglu_compile_outputs(result, expected, weighted):
+    assert isinstance(result, tuple) and len(result) == len(expected)
+    for index, (actual, reference) in enumerate(zip(result, expected, strict=True)):
+        if weighted and index == 1:
+            assert actual.shape == reference.shape and actual.stride() == reference.stride()
+            assert actual.dtype == reference.dtype and actual.device == reference.device
+            torch.testing.assert_close(actual, reference, atol=1e-4, rtol=1e-4)
+        else:
+            assert_equal(actual, reference)
+
+
+@torch.inference_mode()
+def test_swiglu_backward_compile_config_changes(monkeypatch):
+    from cann_ops_tilelang import config
+    from tests.testing.quant import (
+        check_quant_config_result,
+        check_swiglu_config_updates,
+        compile_quant_graph,
+        quant_config_test_context,
+        record_quant_config_factory,
+    )
+
+    with quant_config_test_context(monkeypatch) as patch:
+        x = torch.randn((128, 512), dtype=torch.bfloat16, device=get_device())
+        grad = torch.randn((128, 256), dtype=x.dtype, device=x.device)
+        args = [x, grad, 'bf16', None, None, None, None, True]
+
+        def check_arguments(kernel_args, _kwargs):
+            assert kernel_args[2] == config.get_token_alignment()
+            assert kernel_args[5] is (args[-2] is not None)
+
+        calls = record_quant_config_factory('swiglu_backward.get_swiglu_backward_kernel', patch, check_arguments)
+        compiled = compile_quant_graph(cann_ops_tilelang.swiglu_backward)
+
+        def check(recapture):
+            reference = swiglu_backward_ref(x.float().clone(), grad, clamp_value=args[-2])
+            expected = (reference[0].to(x.dtype), reference[-1].to(x.dtype))
+            return check_quant_config_result(compiled, args, expected, calls, recapture, quant_clamp=False)
+
+        check_swiglu_config_updates(check, args, patch)

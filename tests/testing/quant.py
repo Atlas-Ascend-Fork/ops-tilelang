@@ -121,7 +121,7 @@ def quant_config_test_context(monkeypatch):
             config.clear_runtime_caches()
 
 
-def record_quant_config_factory(factory_path, patch):
+def record_quant_config_factory(factory_path, patch, check_arguments=None):
     """Record actual JIT arguments and returned kernels without replacing execution."""
     module_name, factory_name = factory_path.rsplit('.', 1)
     module = importlib.import_module('cann_ops_tilelang.quant.' + module_name)
@@ -129,9 +129,13 @@ def record_quant_config_factory(factory_path, patch):
     calls = []
 
     def record(*args, **kwargs):
+        if check_arguments is not None:
+            check_arguments(args, kwargs)
         kernel = factory(*args, **kwargs)
         cores = kwargs.get('n_cores', kwargs.get('num_cores'))
-        calls.append((cores, kwargs['out_config'].clamp_min_value, kernel))
+        output_config = kwargs.get('out_config')
+        clamp = None if output_config is None else output_config.clamp_min_value
+        calls.append((cores, clamp, kernel))
         return kernel
 
     patch.setattr(module, factory_name, record)
@@ -159,7 +163,7 @@ def _quant_core_update_steps(patch):
     ]
 
 
-def check_quant_config_updates(check, patch):
+def check_quant_config_updates(check, patch, *, quant_clamp=True):
     """Exercise one compiled callable; only the configuration API invalidates it."""
     core_steps = _quant_core_update_steps(patch)
     baseline = check(True)
@@ -171,6 +175,8 @@ def check_quant_config_updates(check, patch):
     with pytest.raises(ValueError):
         config.set_num_ai_cores(0)
     check(False)
+    if not quant_clamp:
+        return
     clamp = config.get_amax_clamp_for_quant('e4m3')
     clamp_steps = (
         (partial(config.set_amax_clamp_for_quant, 'e4m3', clamp * 100), True),
@@ -194,7 +200,7 @@ def _check_quant_config_capture(events, recapture):
         raise AssertionError(f'Expected graph replay without eager fallback: {events}')
 
 
-def check_quant_config_result(compiled, args, expected, calls, recapture):
+def check_quant_config_result(compiled, args, expected, calls, recapture, *, quant_clamp=True):
     """Check capture, JIT configuration, independent results and read-only inputs."""
     inputs = [value for value in tree_leaves(args) if isinstance(value, torch.Tensor)]
     snapshots = [value.clone() for value in inputs]
@@ -206,7 +212,7 @@ def check_quant_config_result(compiled, args, expected, calls, recapture):
     cores, clamp, kernel = calls[-1]
     if cores != config.get_num_vector_cores():
         raise AssertionError(f'JIT factory used stale vector core count: {cores}')
-    if not math.isclose(clamp, config.get_amax_clamp_for_quant('e4m3'), rel_tol=0.0, abs_tol=0.0):
+    if quant_clamp and not math.isclose(clamp, config.get_amax_clamp_for_quant('e4m3'), rel_tol=0.0, abs_tol=0.0):
         raise AssertionError(f'JIT factory used stale clamp: {clamp}')
     outputs, references = tree_leaves(result), tree_leaves(expected)
     if len(outputs) != len(references):
@@ -216,3 +222,19 @@ def check_quant_config_result(compiled, args, expected, calls, recapture):
     for value, snapshot in zip(inputs, snapshots, strict=True):
         assert_equal(value, snapshot)
     return kernel
+
+
+def check_swiglu_config_updates(check, args, patch, *, quant_clamp=False, clamp_index=-2):
+    """Also exercise alignment configuration and the public activation clamp scalar."""
+    check_quant_config_updates(check, patch, quant_clamp=quant_clamp)
+    for alignment, recapture in ((64, True), (64, False), (128, True)):
+        config.set_token_alignment(alignment)
+        check(recapture)
+    with pytest.raises(ValueError):
+        config.set_token_alignment(0)
+    check(False)
+    # Use large activations so the public clamp argument affects the reference.
+    args[0].fill_(2.0)
+    for clamp, recapture in ((0.5, True), (1.0, True), (1.0, False), (None, False)):
+        args[clamp_index] = clamp
+        check(recapture)

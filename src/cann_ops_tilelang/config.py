@@ -26,6 +26,7 @@ _quant_clamp_min_values = _DEFAULT_QUANT_CLAMP_MIN_VALUES.copy()
 # Read only configuration metadata here; importing this module stays device-free.
 _compiler_core_config = (_num_ai_cores_override, os.getenv(_NUM_VECTOR_CORES_ENV))
 _compiler_quant_clamp_config = _quant_clamp_min_values.copy()
+_compiler_token_alignment_config = _token_alignment
 
 
 def _reset_compiler_on_core_config_change() -> None:
@@ -42,6 +43,13 @@ def _reset_compiler_on_quant_clamp_config_change() -> None:
     if _quant_clamp_min_values != _compiler_quant_clamp_config:
         torch.compiler.reset()
         _compiler_quant_clamp_config = _quant_clamp_min_values.copy()
+
+
+def _reset_compiler_on_token_alignment_change() -> None:
+    global _compiler_token_alignment_config
+    if _token_alignment != _compiler_token_alignment_config:
+        torch.compiler.reset()
+        _compiler_token_alignment_config = _token_alignment
 
 
 @lru_cache(maxsize=1)
@@ -141,7 +149,7 @@ def get_token_alignment() -> int:
 
 
 def set_token_alignment(token_alignment: int) -> None:
-    """Set the token alignment used by fused quantization kernels."""
+    """Set token alignment and invalidate compiled graphs when it changes."""
 
     if isinstance(token_alignment, bool) or not isinstance(token_alignment, int):
         raise TypeError('token_alignment must be an integer.')
@@ -149,6 +157,7 @@ def set_token_alignment(token_alignment: int) -> None:
         raise ValueError(f'token_alignment must be positive, got {token_alignment}.')
     global _token_alignment
     _token_alignment = token_alignment
+    _reset_compiler_on_token_alignment_change()
 
 
 def _validate_quant_format(fmt: str) -> None:
@@ -175,7 +184,7 @@ def set_amax_clamp_for_quant(fmt: str, clamp_min_value: float) -> None:
 
 
 def reset_runtime_config() -> None:
-    """Reset runtime tuning settings and invalidate graphs if core or clamp settings change."""
+    """Reset runtime tuning settings and invalidate graphs if core, clamp or alignment settings change."""
 
     global _num_ai_cores_override, _token_alignment, _quant_clamp_min_values
     _num_ai_cores_override = None
@@ -183,6 +192,7 @@ def reset_runtime_config() -> None:
     _quant_clamp_min_values = _DEFAULT_QUANT_CLAMP_MIN_VALUES.copy()
     clear_runtime_caches()
     _reset_compiler_on_quant_clamp_config_change()
+    _reset_compiler_on_token_alignment_change()
 
 
 def clear_runtime_caches() -> None:

@@ -144,3 +144,21 @@ def test_quant_clamp_invalidates_only_changed_configuration(monkeypatch):
     reset_compiler.assert_called_once_with()
     config.reset_runtime_config()
     assert reset_compiler.call_count == 2
+
+
+def test_token_alignment_invalidates_only_changed_configuration(monkeypatch):
+    reset_compiler = Mock()
+    monkeypatch.setattr(torch.compiler, 'reset', reset_compiler)
+    previous = config.get_token_alignment()
+    config.set_token_alignment(previous)
+    reset_compiler.assert_not_called()
+    config.set_token_alignment(previous // 2)
+    reset_compiler.assert_called_once_with()
+    config.set_token_alignment(previous // 2)
+    reset_compiler.assert_called_once_with()
+    with pytest.raises(ValueError):
+        config.set_token_alignment(0)
+    assert config.get_token_alignment() == previous // 2
+    reset_compiler.assert_called_once_with()
+    config.reset_runtime_config()
+    assert reset_compiler.call_count == 2
