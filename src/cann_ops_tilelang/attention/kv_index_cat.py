@@ -26,23 +26,30 @@ from cann_ops_tilelang.attention.kv_index_cat_kernel import _kv_index_cat_tl_asc
 from cann_ops_tilelang.config import get_num_vector_cores, require_ascend
 
 
+def _validate_index_tensor(tensor: torch.Tensor, name: str, cols_name: str) -> tuple[int, int]:
+    if tensor.ndim != 2:
+        raise ValueError(f'{name} must be a 2D tensor, got shape {tuple(tensor.shape)}.')
+    if tensor.dtype != torch.int32:
+        raise TypeError(f'{name} must have dtype torch.int32, got {tensor.dtype}.')
+    if not tensor.is_contiguous():
+        raise ValueError(f'{name} must be contiguous.')
+    rows, cols = tensor.shape
+    if min(rows, cols) <= 0:
+        raise ValueError(f'{name} must have positive shape (total_q, {cols_name}), got {tuple(tensor.shape)}.')
+    return rows, cols
+
+
 def _validate_kv_index_cat_inputs(kv_index, kv_ca_index) -> tuple[int, int, int]:
-    assert kv_index.ndim == 2, 'kv_index must be a 2D tensor'
-    assert kv_ca_index.ndim == 2, 'kv_ca_index must be a 2D tensor'
-    total_q, window_size = kv_index.shape
-    _, topk_tokens = kv_ca_index.shape
-    assert total_q > 0, 'total_q must be positive'
-    assert window_size > 0, 'window_size must be positive'
-    assert topk_tokens > 0, 'topk_tokens must be positive'
-    assert kv_ca_index.shape[0] == total_q, 'both inputs must have the same total_q'
-    assert kv_index.is_contiguous(), 'kv_index must be contiguous'
-    assert kv_ca_index.is_contiguous(), 'kv_ca_index must be contiguous'
-    assert kv_index.dtype == torch.int32, 'kv_index must use int32'
-    assert kv_ca_index.dtype == torch.int32, 'kv_ca_index must use int32'
-    assert kv_index.device == kv_ca_index.device, 'both inputs must be on the same device'
+    total_q, window_size = _validate_index_tensor(kv_index, 'kv_index', 'window_size')
+    ca_total_q, topk_tokens = _validate_index_tensor(kv_ca_index, 'kv_ca_index', 'topk_tokens')
+    if ca_total_q != total_q:
+        raise ValueError(f'both inputs must have the same total_q, got {total_q} and {ca_total_q}.')
+    if kv_index.device != kv_ca_index.device:
+        raise ValueError(f'both inputs must be on the same device, got {kv_index.device} and {kv_ca_index.device}.')
     if kv_index.device.type != 'npu':
         raise ValueError(f'input tensors must be on an NPU, got {kv_index.device}.')
-    assert kv_index.stride(0) % 4 == 0, 'window_size must be aligned to 4 elements'
+    if kv_index.stride(0) % 4 != 0:
+        raise ValueError(f'window_size must be aligned to 4 elements, got {kv_index.stride(0)}.')
     return total_q, window_size, topk_tokens
 
 

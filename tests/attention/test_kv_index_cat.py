@@ -1,4 +1,30 @@
+# MIT License
+#
+# Copyright (c) 2026 ops-tilelang contributors
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+import os
+import subprocess
+import sys
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -137,3 +163,77 @@ def test_kv_index_cat_compile_core_config(monkeypatch) -> None:
         del actual
 
     assert_core_config_recompiles(check_output, monkeypatch, observations)
+
+
+def test_kv_index_cat_rejects_invalid_inputs() -> None:
+    device = get_device()
+    valid_left = torch.zeros((2, 4), dtype=torch.int32, device=device)
+    valid_right = torch.zeros((2, 3), dtype=torch.int32, device=device)
+
+    with pytest.raises(ValueError, match='2D'):
+        kv_index_cat(valid_left[0], valid_right, 10, 20)
+    with pytest.raises(ValueError, match='2D'):
+        kv_index_cat(valid_left, valid_right[0], 10, 20)
+    with pytest.raises(ValueError, match='positive shape'):
+        kv_index_cat(
+            torch.empty((0, 4), dtype=torch.int32, device=device),
+            torch.empty((0, 3), dtype=torch.int32, device=device),
+            10,
+            20,
+        )
+    with pytest.raises(ValueError, match='positive shape'):
+        kv_index_cat(torch.empty((2, 0), dtype=torch.int32, device=device), valid_right, 10, 20)
+    with pytest.raises(ValueError, match='positive shape'):
+        kv_index_cat(valid_left, torch.empty((2, 0), dtype=torch.int32, device=device), 10, 20)
+    with pytest.raises(ValueError, match='same total_q'):
+        kv_index_cat(valid_left, valid_right[:1], 10, 20)
+    with pytest.raises(ValueError, match='contiguous'):
+        kv_index_cat(torch.zeros((2, 8), dtype=torch.int32, device=device)[:, ::2], valid_right, 10, 20)
+    with pytest.raises(ValueError, match='contiguous'):
+        kv_index_cat(valid_left, torch.zeros((2, 6), dtype=torch.int32, device=device)[:, ::2], 10, 20)
+    with pytest.raises(TypeError, match='int32'):
+        kv_index_cat(valid_left.to(torch.int64), valid_right, 10, 20)
+    with pytest.raises(TypeError, match='int32'):
+        kv_index_cat(valid_left, valid_right.to(torch.int64), 10, 20)
+    with pytest.raises(ValueError, match='same device'):
+        kv_index_cat(valid_left, valid_right.cpu(), 10, 20)
+    with pytest.raises(ValueError, match='NPU'):
+        kv_index_cat(valid_left.cpu(), valid_right.cpu(), 10, 20)
+    with pytest.raises(ValueError, match='aligned to 4'):
+        kv_index_cat(torch.zeros((2, 6), dtype=torch.int32, device=device), valid_right, 10, 20)
+
+
+def test_kv_index_cat_rejects_row_mismatch_under_python_optimized_mode() -> None:
+    src_dir = str(Path(__file__).resolve().parents[2] / 'src')
+    env = os.environ.copy()
+    existing_pythonpath = env.get('PYTHONPATH')
+    env['PYTHONPATH'] = f'{src_dir}{os.pathsep}{existing_pythonpath}' if existing_pythonpath else src_dir
+    script = '\n'.join(
+        [
+            'import torch',
+            'import torch_npu  # noqa: F401',
+            'from cann_ops_tilelang.attention.kv_index_cat import kv_index_cat',
+            'from cann_ops_tilelang.config import get_device',
+            'if __debug__:',
+            "    raise SystemExit('expected python -O')",
+            'device = get_device()',
+            'kv_index = torch.zeros((2, 4), dtype=torch.int32, device=device)',
+            'kv_ca_index = torch.zeros((1, 3), dtype=torch.int32, device=device)',
+            'try:',
+            '    kv_index_cat(kv_index, kv_ca_index, 10, 20)',
+            'except ValueError as exc:',
+            "    if 'same total_q' not in str(exc):",
+            '        raise',
+            'else:',
+            "    raise SystemExit('expected ValueError for mismatched total_q under python -O')",
+        ]
+    )
+    result = subprocess.run(
+        [sys.executable, '-O', '-c', script],
+        capture_output=True,
+        check=False,
+        env=env,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, f'stdout:\n{result.stdout}\nstderr:\n{result.stderr}'
