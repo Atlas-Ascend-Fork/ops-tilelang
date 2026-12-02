@@ -1,4 +1,27 @@
+# MIT License
+#
+# Copyright (c) 2026 ops-tilelang contributors
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
 from collections.abc import Callable
+from importlib import import_module
 from typing import Any
 
 import pytest
@@ -20,6 +43,7 @@ from tests.attention.graph_test_utils import (
     track_kernel_cores,
 )
 
+prepare_v33_decode_metadata_module = import_module('cann_ops_tilelang.attention.prepare_v33_decode_metadata')
 pytestmark = pytest.mark.npu
 
 
@@ -486,7 +510,7 @@ def test_prepare_v33_decode_metadata_opcheck():
 def test_prepare_v33_decode_metadata_compile_core_config(n_seq, monkeypatch):
     with core_configuration_session(monkeypatch) as (default_ai_cores, environment):
         kernels = track_kernel_cores(
-            environment, 'prepare_v33_decode_metadata', '_prepare_v33_decode_metadata_tl_ascend', n_seq=n_seq
+            environment, prepare_v33_decode_metadata_module, '_prepare_v33_decode_metadata_tl_ascend', n_seq=n_seq
         )
         compiled = torch.compile(prepare_v33_decode_metadata, backend='npugraph_ex', fullgraph=True, dynamic=False)
         sq, sk, cu, blocks, offsets, placeholder = decode_compile_inputs(n_seq)

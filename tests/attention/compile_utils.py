@@ -22,8 +22,8 @@
 
 """Profiler assertions shared by attention torch.compile tests."""
 
-import importlib
 import re
+from types import ModuleType
 from typing import Any
 
 import torch
@@ -67,9 +67,8 @@ def assert_tensor_outputs(actual, expected) -> None:
             assert_tensor_outputs(got, want)
 
 
-def record_jit_core_counts(monkeypatch, module_name: str, factory_name: str) -> list[tuple[int, int]]:
+def record_jit_core_counts(monkeypatch, module: ModuleType, factory_name: str) -> list[tuple[int, int]]:
     """Record the core argument and generated TIR from actual JIT factory calls."""
-    module = importlib.import_module(module_name)
     factory = getattr(module, factory_name)
     seen = []
 

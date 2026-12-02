@@ -24,6 +24,7 @@ import os
 import subprocess
 import sys
 from collections.abc import Callable
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +42,7 @@ from tests.attention.compile_utils import (
     record_jit_core_counts,
 )
 
+kv_index_cat_module = import_module('cann_ops_tilelang.attention.kv_index_cat')
 pytestmark = pytest.mark.npu
 
 
@@ -153,9 +155,7 @@ def test_kv_index_cat_compile_core_config(monkeypatch) -> None:
     args = (left, right, 10, 20)
     expected = kv_index_cat_ref(*args)
     compiled = torch.compile(kv_index_cat, backend='npugraph_ex', fullgraph=True, dynamic=False)
-    observations = (
-        record_jit_core_counts(monkeypatch, 'cann_ops_tilelang.attention.kv_index_cat', '_kv_index_cat_tl_ascend'),
-    )
+    observations = (record_jit_core_counts(monkeypatch, kv_index_cat_module, '_kv_index_cat_tl_ascend'),)
 
     def check_output():
         actual = compiled(*args)

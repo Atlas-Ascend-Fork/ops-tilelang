@@ -38,6 +38,51 @@ class _SwigluForwardArguments(NamedTuple):
     clamp_value: float | None = None
 
 
+def _make_swiglu_forward_arguments(
+    x, fmt, psum_num_tokens_per_expert, topk_weights, routed_scaling_factor, clamp_value, clamped_count
+):
+    """Build the shared eager/fake arguments for unquantized output."""
+    assert fmt in ('fp32', 'bf16'), 'swiglu_forward only supports fp32 or bf16 output'
+    return _SwigluForwardArguments(
+        x=x,
+        fmt=fmt,
+        num_per_channels=None,
+        clamped_count=clamped_count,
+        psum_num_tokens_per_expert=psum_num_tokens_per_expert,
+        topk_weights=topk_weights,
+        routed_scaling_factor=routed_scaling_factor,
+        clamp_value=clamp_value,
+    )
+
+
+def _make_swiglu_forward_cast_arguments(
+    x,
+    fmt,
+    num_per_channels,
+    psum_num_tokens_per_expert=None,
+    topk_weights=None,
+    routed_scaling_factor=None,
+    use_tma_aligned_col_major_sf=False,
+    round_sf=False,
+    use_packed_ue8m0=False,
+    clamp_value=None,
+):
+    """Bind the shared eager/fake quantization options and their defaults."""
+    return _SwigluForwardArguments(
+        x=x,
+        fmt=fmt,
+        num_per_channels=num_per_channels,
+        clamped_count=None,
+        psum_num_tokens_per_expert=psum_num_tokens_per_expert,
+        topk_weights=topk_weights,
+        routed_scaling_factor=routed_scaling_factor,
+        use_tma_aligned_col_major_sf=use_tma_aligned_col_major_sf,
+        round_sf=round_sf,
+        use_packed_ue8m0=use_packed_ue8m0,
+        clamp_value=clamp_value,
+    )
+
+
 def _validate_swiglu_forward(arguments: _SwigluForwardArguments, clamp_min_value: float | None = None):
     if arguments.x.device.type != 'npu':
         raise ValueError(f'x must be an NPU tensor, got {arguments.x.device}.')
@@ -150,7 +195,19 @@ def swiglu_forward_and_per_token_cast(
     clamp_value: float | None = None,
 ) -> QuantTensor:
     """Fuse SwiGLU forward"""
-    return _swiglu_forward_and_per_token_cast_impl(_SwigluForwardArguments(clamped_count=None, **locals()))
+    arguments = _make_swiglu_forward_cast_arguments(
+        x,
+        fmt,
+        num_per_channels,
+        psum_num_tokens_per_expert,
+        topk_weights,
+        routed_scaling_factor,
+        use_tma_aligned_col_major_sf,
+        round_sf,
+        use_packed_ue8m0,
+        clamp_value,
+    )
+    return _swiglu_forward_and_per_token_cast_impl(arguments)
 
 
 def _swiglu_forward_and_per_token_cast_with_clamped_count_impl(arguments: _SwigluForwardArguments) -> QuantTensor:
@@ -227,8 +284,10 @@ def swiglu_forward_with_clamped_count(
 def _swiglu_forward_impl(
     x, fmt, psum_num_tokens_per_expert, topk_weights, routed_scaling_factor, clamp_value, clamped_count
 ):
-    assert fmt in ('fp32', 'bf16'), 'swiglu_forward only supports fp32 or bf16 output'
-    return _swiglu_forward_and_per_token_cast_impl(_SwigluForwardArguments(num_per_channels=None, **locals()))
+    arguments = _make_swiglu_forward_arguments(
+        x, fmt, psum_num_tokens_per_expert, topk_weights, routed_scaling_factor, clamp_value, clamped_count
+    )
+    return _swiglu_forward_and_per_token_cast_impl(arguments)
 
 
 def _fake_swiglu_forward_outputs(arguments: _SwigluForwardArguments):
@@ -248,24 +307,16 @@ def _swiglu_forward_fake(
     clamp_value=None,
     clamped_count=None,
 ):
-    assert fmt in ('fp32', 'bf16'), 'swiglu_forward only supports fp32 or bf16 output'
-    return _fake_swiglu_forward_outputs(_SwigluForwardArguments(num_per_channels=None, **locals()))
+    arguments = _make_swiglu_forward_arguments(
+        x, fmt, psum_num_tokens_per_expert, topk_weights, routed_scaling_factor, clamp_value, clamped_count
+    )
+    return _fake_swiglu_forward_outputs(arguments)
 
 
 @swiglu_forward_and_per_token_cast.register_fake
-def _swiglu_forward_and_per_token_cast_fake(
-    x,
-    fmt,
-    num_per_channels,
-    psum_num_tokens_per_expert=None,
-    topk_weights=None,
-    routed_scaling_factor=None,
-    use_tma_aligned_col_major_sf=False,
-    round_sf=False,
-    use_packed_ue8m0=False,
-    clamp_value=None,
-):
-    return _fake_swiglu_forward_outputs(_SwigluForwardArguments(clamped_count=None, **locals()))
+def _swiglu_forward_and_per_token_cast_fake(*args, **kwargs):
+    arguments = _make_swiglu_forward_cast_arguments(*args, **kwargs)
+    return _fake_swiglu_forward_outputs(arguments)
 
 
 @swiglu_forward_with_clamped_count.register_fake

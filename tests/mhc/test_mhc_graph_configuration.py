@@ -41,13 +41,19 @@ from tests.mhc.test_mhc_graph_utils import isolate_graphs as isolate_graphs
 pytestmark = pytest.mark.npu
 CONFIG_NAMES = ('expand_to_mhc_forward', 'expand_to_mhc_backward', 'mhc_head_compute_mix_backward')
 ALL_NAMES = CONFIG_NAMES + ('mhc_head_compute_mix_forward',)
+PUBLIC_OPS = {
+    'expand_to_mhc_forward': ops.expand_to_mhc_forward,
+    'expand_to_mhc_backward': ops.expand_to_mhc_backward,
+    'mhc_head_compute_mix_forward': ops.mhc_head_compute_mix_forward,
+    'mhc_head_compute_mix_backward': ops.mhc_head_compute_mix_backward,
+}
 
 
 @pytest.mark.parametrize('name', ALL_NAMES)
 def test_direct_registration_and_metadata_only_fake(name, monkeypatch):
     case = make_case(name)
     op, args, kwargs = registered_case(case)
-    public = getattr(ops, name)
+    public = PUBLIC_OPS[name]
     module = head_compute_mix if name.startswith('mhc_head') else expand
     assert isinstance(public, torch.library.CustomOpDef)
     assert public is getattr(module, name)
@@ -87,7 +93,7 @@ def test_empty_expand_ignores_invalid_configuration(name, compiled, monkeypatch)
     config.clear_runtime_caches()
     try:
         case = make_case(name, n=0)
-        fn = compile_case(case) if compiled else getattr(ops, name)
+        fn = compile_case(case) if compiled else PUBLIC_OPS[name]
         check_round(case, fn)
     finally:
         monkeypatch.undo()

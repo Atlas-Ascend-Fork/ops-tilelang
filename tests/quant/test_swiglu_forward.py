@@ -1,4 +1,27 @@
+# MIT License
+#
+# Copyright (c) 2026 ops-tilelang contributors
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
 import os
+from importlib import import_module
 
 import pytest
 import torch
@@ -70,11 +93,22 @@ def generate_test_params(level: int) -> list[dict]:
 
 def _call_swiglu_forward(**kwargs):
     clamped_count = kwargs.pop('clamped_count')
+    ops = {
+        'swiglu_forward': cann_ops_tilelang.swiglu_forward,
+        'swiglu_forward_with_clamped_count': cann_ops_tilelang.swiglu_forward_with_clamped_count,
+        'swiglu_forward_and_per_token_cast': cann_ops_tilelang.swiglu_forward_and_per_token_cast,
+        'swiglu_forward_and_per_token_cast_with_clamped_count': (
+            cann_ops_tilelang.swiglu_forward_and_per_token_cast_with_clamped_count
+        ),
+    }
     name = 'swiglu_forward_and_per_token_cast' if kwargs['fmt'] in ('e4m3', 'e2m1') else 'swiglu_forward'
     if clamped_count is not None:
         name += '_with_clamped_count'
         kwargs['clamped_count'] = clamped_count
-    return getattr(cann_ops_tilelang, name)(**kwargs)
+    op = ops.get(name)
+    if op is None:
+        raise ValueError(f'Unknown SwiGLU operator: {name}')
+    return op(**kwargs)
 
 
 @pytest.mark.parametrize('params', generate_test_params(get_test_level()), ids=make_param_id)
@@ -345,14 +379,17 @@ def test_swiglu_forward_compile_config_changes(quantized, monkeypatch):
             if quantized
             else ([x, 'bf16', None, None, None, None])
         )
+        swiglu_forward_module = import_module('cann_ops_tilelang.quant.swiglu_forward')
+
         name = 'swiglu_forward_and_per_token_cast' if quantized else 'swiglu_forward'
+        op = cann_ops_tilelang.swiglu_forward_and_per_token_cast if quantized else cann_ops_tilelang.swiglu_forward
         clamp_index = -1
 
         def check_arguments(kernel_args, _kwargs):
             _check_swiglu_forward_kernel_args(kernel_args, args[clamp_index])
 
-        calls = record_quant_config_factory('swiglu_forward.get_' + name + '_kernel', patch, check_arguments)
-        compiled = compile_quant_graph(getattr(cann_ops_tilelang, name))
+        calls = record_quant_config_factory(swiglu_forward_module, 'get_' + name + '_kernel', patch, check_arguments)
+        compiled = compile_quant_graph(op)
 
         def check(recapture):
             activation = swiglu_forward(x, clamp_value=args[clamp_index])
@@ -364,16 +401,19 @@ def test_swiglu_forward_compile_config_changes(quantized, monkeypatch):
 
 @pytest.mark.parametrize('fmt', ['e4m3', 'e2m1'])
 def test_swiglu_fake_without_runtime_queries(fmt, monkeypatch):
-    from importlib import import_module
-
     from torch._subclasses.fake_tensor import FakeTensor, FakeTensorMode
     from torch.utils._pytree import tree_leaves
+
+    swiglu_backward_module = import_module('cann_ops_tilelang.quant.swiglu_backward')
+    swiglu_forward_module = import_module('cann_ops_tilelang.quant.swiglu_forward')
 
     def reject_query(*args, **kwargs):
         raise AssertionError('Fake execution must not query runtime configuration or build kernels.')
 
-    for name in ('swiglu_forward', 'swiglu_backward'):
-        module = import_module('cann_ops_tilelang.quant.' + name)
+    for name, module in (
+        ('swiglu_forward', swiglu_forward_module),
+        ('swiglu_backward', swiglu_backward_module),
+    ):
         for attribute in (
             'get_num_vector_cores',
             'get_token_alignment',
@@ -382,9 +422,8 @@ def test_swiglu_fake_without_runtime_queries(fmt, monkeypatch):
         ):
             monkeypatch.setattr(module, attribute, reject_query)
         monkeypatch.setattr(module, 'get_' + name + '_kernel', reject_query)
-    forward = import_module('cann_ops_tilelang.quant.swiglu_forward')
-    monkeypatch.setattr(forward, 'get_amax_clamp_for_quant', reject_query)
-    monkeypatch.setattr(forward, 'get_swiglu_forward_and_per_token_cast_kernel', reject_query)
+    monkeypatch.setattr(swiglu_forward_module, 'get_amax_clamp_for_quant', reject_query)
+    monkeypatch.setattr(swiglu_forward_module, 'get_swiglu_forward_and_per_token_cast_kernel', reject_query)
     with FakeTensorMode():
         x = torch.empty((128, 512), dtype=torch.bfloat16, device='npu')
         grad = torch.empty((128, 256), dtype=x.dtype, device=x.device)
@@ -402,7 +441,6 @@ def test_swiglu_fake_without_runtime_queries(fmt, monkeypatch):
 
 
 def test_swiglu_forward_cast_count_argument_binding(monkeypatch):
-    from importlib import import_module
     from unittest.mock import Mock
 
     module = import_module('cann_ops_tilelang.quant.swiglu_forward')

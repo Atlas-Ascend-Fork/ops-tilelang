@@ -1,4 +1,27 @@
+# MIT License
+#
+# Copyright (c) 2026 ops-tilelang contributors
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
 import os
+from importlib import import_module
 
 import pytest
 import torch
@@ -276,6 +299,8 @@ def test_swiglu_backward_compile_config_changes(monkeypatch):
         record_quant_config_factory,
     )
 
+    swiglu_backward_module = import_module('cann_ops_tilelang.quant.swiglu_backward')
+
     with quant_config_test_context(monkeypatch) as patch:
         x = torch.randn((128, 512), dtype=torch.bfloat16, device=get_device())
         grad = torch.randn((128, 256), dtype=x.dtype, device=x.device)
@@ -285,7 +310,9 @@ def test_swiglu_backward_compile_config_changes(monkeypatch):
             assert kernel_args[2] == config.get_token_alignment()
             assert kernel_args[5] is (args[-2] is not None)
 
-        calls = record_quant_config_factory('swiglu_backward.get_swiglu_backward_kernel', patch, check_arguments)
+        calls = record_quant_config_factory(
+            swiglu_backward_module, 'get_swiglu_backward_kernel', patch, check_arguments
+        )
         compiled = compile_quant_graph(cann_ops_tilelang.swiglu_backward)
 
         def check(recapture):

@@ -8,7 +8,15 @@
 #
 # Incremental mode (default when pr_filelist.txt exists): statically discover
 # tests affected by changed Python modules, including transitive imports.
-# Shared-file changes or uncertain dependencies run the complete L0 scope.
+# Shared-file changes, non-additive __init__.py changes, or uncertainty in
+# production code run the complete L0 scope. Additive exports in __init__.py
+# stay incremental only when import order and initialization are verified safe.
+# Comparison uses BASE_REF, the first parent of the verified CI_MERGE_SHA,
+# or the target-branch merge base.
+# Internal imports in module-level control flow or class scopes also require full
+# L0, including in test files because collection can initialize shared state.
+# Other file-local uncertainty in ordinary tests includes its downstream tests,
+# falling back to full L0 when the affected tests cannot be established safely.
 # No operator-to-test mapping is required. Override the changed-file list with
 # PR_FILELIST and global full-test rules with FULL_TEST_TRIGGER_CONFIG.
 #
@@ -56,12 +64,24 @@ echo "Running regular pytest cases on NPU ${ASCEND_RT_VISIBLE_DEVICES} with ${PY
 if (( $# > 0 )); then
     pytest_targets=("$@")
 elif [[ -f "${PR_FILELIST}" ]]; then
+    # Check selector behavior; graph uncertainty in this checkout is handled by
+    # the selector below through conservative inclusion or a full L0 fallback.
     python -m unittest discover -s "${ROOT_DIR}/.gitcode/scripts/tests"
-    # Capture the command first so selector failures propagate under set -e.
-    selection_output="$(python "${ROOT_DIR}/.gitcode/scripts/select_tests.py" \
+    base_ref="$(python "${ROOT_DIR}/.gitcode/scripts/select_base_ref.py" \
         --root "${ROOT_DIR}" \
-        --changed-files "${PR_FILELIST}" \
-        --full-test-triggers "${FULL_TEST_TRIGGER_CONFIG}")"
+        --base-ref="${BASE_REF:-}" \
+        --merge-sha="${CI_MERGE_SHA:-}" \
+        --target-branch="${TARGET_BRANCH:-}")"
+    selector_args=(
+        --root "${ROOT_DIR}"
+        --changed-files "${PR_FILELIST}"
+        --full-test-triggers "${FULL_TEST_TRIGGER_CONFIG}"
+    )
+    if [[ -n "${base_ref}" ]]; then
+        selector_args+=("--base-ref=${base_ref}")
+    fi
+    # Capture the command first so selector failures propagate under set -e.
+    selection_output="$(python "${ROOT_DIR}/.gitcode/scripts/select_tests.py" "${selector_args[@]}")"
     mapfile -t selection <<< "${selection_output}"
     case "${selection[0]}" in
         full)

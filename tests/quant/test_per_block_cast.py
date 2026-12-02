@@ -1,4 +1,27 @@
+# MIT License
+#
+# Copyright (c) 2026 ops-tilelang contributors
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
 import os
+from importlib import import_module
 
 import pytest
 import torch
@@ -213,13 +236,15 @@ def test_per_block_cast_compile_config_changes(entry, monkeypatch):
         record_quant_config_factory,
     )
 
+    per_block_cast_module = import_module('cann_ops_tilelang.quant.per_block_cast')
+
     op = {
         'cast': cann_ops_tilelang.per_block_cast,
         'sf_only': cann_ops_tilelang.per_block_cast_with_sf_only,
         'precomputed': cann_ops_tilelang.per_block_cast_with_precomputed_sf,
     }[entry]
     with quant_config_test_context(monkeypatch) as patch:
-        calls = record_quant_config_factory('per_block_cast.get_per_block_cast_kernel_asc', patch)
+        calls = record_quant_config_factory(per_block_cast_module, 'get_per_block_cast_kernel_asc', patch)
         # Small values make clamp changes observable when the operator computes SF.
         x = torch.linspace(-5e-5, 5e-5, 128 * 128, device='npu').reshape(128, 128).to(torch.bfloat16)
         block = (32, 32)
@@ -245,16 +270,19 @@ def test_per_block_cast_compile_config_changes(entry, monkeypatch):
 
 @pytest.mark.parametrize('fmt', ['e4m3', 'e2m1'])
 def test_per_block_fake_without_runtime_queries(fmt, monkeypatch):
-    from importlib import import_module
-
     from torch._subclasses.fake_tensor import FakeTensor, FakeTensorMode
     from torch.utils._pytree import tree_leaves
+
+    per_block_cast_module = import_module('cann_ops_tilelang.quant.per_block_cast')
+    per_block_cast_lossless_module = import_module('cann_ops_tilelang.quant.per_block_cast_lossless')
 
     def reject_query(*args, **kwargs):
         raise AssertionError('Fake execution must not query runtime configuration or build kernels.')
 
-    for name in ('per_block_cast', 'per_block_cast_lossless'):
-        module = import_module('cann_ops_tilelang.quant.' + name)
+    for name, module in (
+        ('per_block_cast', per_block_cast_module),
+        ('per_block_cast_lossless', per_block_cast_lossless_module),
+    ):
         target = module.config if name == 'per_block_cast_lossless' else module
         for attribute in ('get_amax_clamp_for_quant', 'get_num_vector_cores', 'require_ascend'):
             monkeypatch.setattr(target, attribute, reject_query)

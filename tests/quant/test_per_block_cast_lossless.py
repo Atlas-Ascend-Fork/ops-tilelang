@@ -1,4 +1,27 @@
+# MIT License
+#
+# Copyright (c) 2026 ops-tilelang contributors
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
 import os
+from importlib import import_module
 
 import pytest
 import torch
@@ -202,8 +225,12 @@ def test_per_block_cast_lossless_compile_config_changes(monkeypatch):
         record_quant_config_factory,
     )
 
+    per_block_cast_lossless_module = import_module('cann_ops_tilelang.quant.per_block_cast_lossless')
+
     with quant_config_test_context(monkeypatch) as patch:
-        calls = record_quant_config_factory('per_block_cast_lossless.get_per_block_cast_lossless_kernel_asc', patch)
+        calls = record_quant_config_factory(
+            per_block_cast_lossless_module, 'get_per_block_cast_lossless_kernel_asc', patch
+        )
         raw = torch.ones((128, 128), dtype=torch.float32, device='npu')
         source = cast(raw, 'e2m1', (1, 32), round_sf=True)
         block = (32, 32)

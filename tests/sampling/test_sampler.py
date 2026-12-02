@@ -198,17 +198,23 @@ def _set_sampling_core_cap(patch, cap):
 @pytest.mark.parametrize('entry', ['sampler', 'prompt_logprobs', 'sum_smaller_probs'])
 @torch.inference_mode()
 def test_sampling_compile_core_config(entry, monkeypatch):
-    from importlib import import_module
-
     from cann_ops_tilelang import config
+    from cann_ops_tilelang.sampling import prompt_logprobs, sampler, sum_smaller_probs
     from tests.testing.quant import compile_quant_graph
 
+    modules = {
+        'sampler': sampler,
+        'prompt_logprobs': prompt_logprobs,
+        'sum_smaller_probs': sum_smaller_probs,
+    }
     with monkeypatch.context() as patch:
         patch.delenv('OPS_TILELANG_NUM_VECTOR_CORES', raising=False)
         config.reset_runtime_config()
         try:
             op, reference, args, factory_name = _sampling_config_case(entry)
-            module = import_module('cann_ops_tilelang.sampling.' + entry)
+            module = modules.get(entry)
+            if module is None:
+                raise ValueError(f'Unknown sampling entry: {entry}')
             factory = getattr(module, factory_name)
             calls = []
 
@@ -247,11 +253,15 @@ def test_sampling_compile_core_config(entry, monkeypatch):
 
 @pytest.mark.parametrize('entry', ['sampler', 'prompt_logprobs', 'sum_smaller_probs'])
 def test_sampling_fake_without_runtime_queries(entry, monkeypatch):
-    from importlib import import_module
-
     from torch._subclasses.fake_tensor import FakeTensor, FakeTensorMode
 
-    module = import_module('cann_ops_tilelang.sampling.' + entry)
+    from cann_ops_tilelang.sampling import prompt_logprobs, sampler, sum_smaller_probs
+
+    module = {
+        'sampler': sampler,
+        'prompt_logprobs': prompt_logprobs,
+        'sum_smaller_probs': sum_smaller_probs,
+    }[entry]
 
     def reject_query(*args, **kwargs):
         raise AssertionError('Fake execution must not query runtime tuning or build kernels.')

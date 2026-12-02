@@ -24,7 +24,6 @@
 
 from contextlib import contextmanager
 from functools import wraps
-from importlib import import_module
 
 import pytest
 import torch
@@ -61,9 +60,8 @@ def assert_core_config_graphs(events, *, has_work=True):
             assert event['acl_graph_capture'] > 0, (phase, event)
 
 
-def track_kernel_cores(monkeypatch, module_name, factory_name, *, n_seq=None):
+def track_kernel_cores(monkeypatch, module, factory_name, *, n_seq=None):
     """Inspect actual factory results without bypassing any JIT caches."""
-    module = import_module(f'cann_ops_tilelang.attention.{module_name}')
     factory = getattr(module, factory_name)
     records = []
     tir = tvm.tirx

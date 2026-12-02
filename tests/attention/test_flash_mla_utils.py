@@ -5,6 +5,7 @@ import pytest
 import torch
 
 from cann_ops_tilelang import config
+from cann_ops_tilelang.attention import flash_mla_utils
 from cann_ops_tilelang.attention.flash_mla_utils import _convert_kv_index_fake, convert_kv_index
 from cann_ops_tilelang.config import get_device
 from tests.attention.graph_test_utils import (
@@ -158,7 +159,7 @@ def test_convert_kv_index_invalid_metadata(call, case, error):
 @torch.inference_mode()
 def test_convert_kv_index_compile_core_config(topk_tokens, monkeypatch):
     with core_configuration_session(monkeypatch) as (default_ai_cores, environment):
-        kernels = track_kernel_cores(environment, 'flash_mla_utils', '_convert_kv_index_tl_ascend')
+        kernels = track_kernel_cores(environment, flash_mla_utils, '_convert_kv_index_tl_ascend')
         compiled = torch.compile(convert_kv_index, backend='npugraph_ex', fullgraph=True, dynamic=False)
         topk = torch.empty((1, 1, topk_tokens), dtype=torch.int32, device='npu')
         context = torch.tensor([[4]], dtype=torch.int32, device='npu')

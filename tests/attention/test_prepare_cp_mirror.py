@@ -2,6 +2,7 @@ import pytest
 import torch
 import torch_npu  # noqa: F401
 
+from cann_ops_tilelang.attention import prepare_cp_mirror
 from cann_ops_tilelang.attention.prepare_cp_mirror import prepare_for_mirror_cp
 from cann_ops_tilelang.config import get_device
 from tests.attention.compile_utils import (
@@ -380,8 +381,8 @@ def test_prepare_for_mirror_cp_compile_core_config(monkeypatch) -> None:
     expected = prepare_for_mirror_cp_ref(*args)
     compiled = torch.compile(prepare_for_mirror_cp, backend='npugraph_ex', fullgraph=True, dynamic=False)
     observations = (
-        record_jit_core_counts(monkeypatch, 'cann_ops_tilelang.attention.prepare_cp_mirror', '_precompute_tl_ascend'),
-        record_jit_core_counts(monkeypatch, 'cann_ops_tilelang.attention.prepare_cp_mirror', '_scatter_tl_ascend'),
+        record_jit_core_counts(monkeypatch, prepare_cp_mirror, '_precompute_tl_ascend'),
+        record_jit_core_counts(monkeypatch, prepare_cp_mirror, '_scatter_tl_ascend'),
     )
 
     def check_output():

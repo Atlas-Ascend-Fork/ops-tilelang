@@ -5,6 +5,7 @@ import pytest
 import torch
 import torch_npu  # noqa: F401
 
+from cann_ops_tilelang.attention import get_kv_index
 from cann_ops_tilelang.attention.get_kv_index import get_fused_dflash_get_input
 from cann_ops_tilelang.attention.kv_index_cat import kv_index_cat
 from cann_ops_tilelang.config import get_device
@@ -222,11 +223,7 @@ def test_fused_dflash_get_input_compile_core_config(monkeypatch) -> None:
     )
     expected = get_fused_dflash_get_input_ref(*args)
     compiled = torch.compile(get_fused_dflash_get_input, backend='npugraph_ex', fullgraph=True, dynamic=False)
-    observations = (
-        record_jit_core_counts(
-            monkeypatch, 'cann_ops_tilelang.attention.get_kv_index', '_get_fused_dflash_get_input_tl_ascend'
-        ),
-    )
+    observations = (record_jit_core_counts(monkeypatch, get_kv_index, '_get_fused_dflash_get_input_tl_ascend'),)
 
     def check_output():
         actual = compiled(*args)

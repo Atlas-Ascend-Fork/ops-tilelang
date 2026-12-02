@@ -1,6 +1,28 @@
-import importlib
+# MIT License
+#
+# Copyright (c) 2026 ops-tilelang contributors
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
 import math
 import os
+from importlib import import_module
 
 import pytest
 import torch
@@ -12,6 +34,10 @@ from tests.quant.cast_ref import cast, cast_back
 from tests.testing.bench import make_param_id
 from tests.testing.generator import generate_cast_config, generate_hidden_sizes, generate_num_tokens, get_test_level
 from tests.testing.numeric import assert_equal, calc_diff, count_bytes
+
+cast_back_module = import_module('cann_ops_tilelang.quant.cast_back')
+per_channel_cast_module = import_module('cann_ops_tilelang.quant.per_channel_cast')
+per_token_cast_and_cast_back_module = import_module('cann_ops_tilelang.quant.per_token_cast_and_cast_back')
 
 # Disable TileLang prints
 os.environ['TILELANG_PRINT_ON_COMPILATION'] = '0'
@@ -350,12 +376,15 @@ def _quant_config_test_case(entry, raw):
 
 def _record_quant_config_factory(entry, patch):
     module_name = 'cast_back' if entry == 'per_token_cast_back' else entry
-    factory_name, core_key = {
-        'cast_back': ('get_cast_back_kernel_ascend', 'n_cores'),
-        'per_channel_cast': ('get_per_channel_cast_kernel_asc', 'num_cores'),
-        'per_token_cast_and_cast_back': ('get_per_token_cast_and_cast_back_kernel_asc', 'n_cores'),
+    module, factory_name, core_key = {
+        'cast_back': (cast_back_module, 'get_cast_back_kernel_ascend', 'n_cores'),
+        'per_channel_cast': (per_channel_cast_module, 'get_per_channel_cast_kernel_asc', 'num_cores'),
+        'per_token_cast_and_cast_back': (
+            per_token_cast_and_cast_back_module,
+            'get_per_token_cast_and_cast_back_kernel_asc',
+            'n_cores',
+        ),
     }[module_name]
-    module = importlib.import_module('cann_ops_tilelang.quant.' + module_name)
     factory = getattr(module, factory_name)
     calls = []
 
@@ -426,7 +455,13 @@ def test_quant_compile_config_changes(entry, monkeypatch):
             raw = torch.linspace(-5e-5, 5e-5, 128 * 128, device=get_device()).reshape(128, 128).to(torch.bfloat16)
             original = raw.clone()
             args, _ = _quant_config_test_case(entry, raw)
-            compiled = compile_quant_graph(getattr(cann_ops_tilelang, entry))
+            op = {
+                'cast_back': cann_ops_tilelang.cast_back,
+                'per_token_cast_back': cann_ops_tilelang.per_token_cast_back,
+                'per_channel_cast': cann_ops_tilelang.per_channel_cast,
+                'per_token_cast_and_cast_back': cann_ops_tilelang.per_token_cast_and_cast_back,
+            }[entry]
+            compiled = compile_quant_graph(op)
             mutated = raw if entry == 'per_token_cast_and_cast_back' else None
 
             def check(recapture):

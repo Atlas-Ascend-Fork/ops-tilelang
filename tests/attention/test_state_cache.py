@@ -5,6 +5,7 @@ import pytest
 import torch
 
 from cann_ops_tilelang import config
+from cann_ops_tilelang.attention import state_cache as state_cache_module
 from cann_ops_tilelang.attention.state_cache import load_state_to_cache, select_state_slice
 from cann_ops_tilelang.config import get_device
 from tests.attention.graph_test_utils import (
@@ -282,7 +283,7 @@ def test_state_cache_compile_core_config(name, last_hit_position, many_layers, m
     op = load_state_to_cache if name == 'load_state_to_cache' else select_state_slice
     ref = load_state_to_cache_ref if name == 'load_state_to_cache' else select_state_slice_ref
     with core_configuration_session(monkeypatch) as (default_ai_cores, environment):
-        kernels = track_kernel_cores(environment, 'state_cache', f'_{name}_tl_ascend')
+        kernels = track_kernel_cores(environment, state_cache_module, f'_{name}_tl_ascend')
         compiled = torch.compile(op, backend='npugraph_ex', fullgraph=True, dynamic=False)
         num_layers = 2 * default_ai_cores + 1 if many_layers else 2
         state = torch.arange(num_layers * 5 * 8, dtype=torch.int32, device='npu').to(torch.uint8).view(num_layers, 5, 8)

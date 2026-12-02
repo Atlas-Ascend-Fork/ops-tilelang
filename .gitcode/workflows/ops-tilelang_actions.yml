@@ -22,6 +22,7 @@ env:
   org_name: ${{ vars.ORG_NAME }}
   repo_name: ${{ atomgit.event.repository.name}}
   MERGE_ID: ${{ atomgit.event.pull_request.number }}
+  CI_MERGE_SHA: ${{ atomgit.event.pull_request.merge_commit_sha }}
   TARGET_BRANCH: ${{ atomgit.base_ref }}
   SOURCE_BRANCH: ${{ atomgit.head_ref }}
   obs_path: "${{ env.org_name }}/${{ env.repo_name }}/ci/package/${{ env.MERGE_ID }}"
@@ -92,6 +93,7 @@ stages:
             uses: checkout
             with:
               ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
+              fetch-depth: 2
               allow-unsafe-pr-checkout: true
           -
             name: oidc_auth
