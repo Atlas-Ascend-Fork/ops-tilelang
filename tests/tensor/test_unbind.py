@@ -1,13 +1,73 @@
+import re
 from collections.abc import Callable
 from typing import Any
 
 import pytest
 import torch
 
-from cann_ops_tilelang.config import get_device
+from cann_ops_tilelang.config import (
+    clear_runtime_caches,
+    get_device,
+    get_num_ai_cores,
+    get_num_vector_cores,
+    reset_runtime_config,
+    set_num_ai_cores,
+)
+from cann_ops_tilelang.tensor import unbind_kernel
 from cann_ops_tilelang.tensor.unbind import unbind
 
 pytestmark = pytest.mark.npu
+
+
+def _compiled(op):
+    return torch.compile(op, backend='npugraph_ex', fullgraph=True, dynamic=False)
+
+
+def _events(call):
+    with torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU]) as profile:
+        result = call()
+        torch.npu.synchronize()
+    counts = {event.key: event.count for event in profile.key_averages()}
+    assert counts.get('fx_run_eagerly', 0) == 0
+    return result, counts
+
+
+def record_tir_cores(factory, monkeypatch) -> list[int]:
+    seen = []
+    original = factory.get_tir
+
+    def recorded(*args, **kwargs):
+        tir = original(*args, **kwargs)
+        binding = re.search(r'thread_binding\((\d+)', tir.script())
+        assert binding is not None
+        seen.append(int(binding.group(1)))
+        return tir
+
+    monkeypatch.setattr(factory, 'get_tir', recorded)
+    return seen
+
+
+def assert_core_config_recompiles(call, factory, monkeypatch) -> None:
+    seen = record_tir_cores(factory, monkeypatch)
+    default_cores = get_num_vector_cores()
+    try:
+        _, first = _events(call)
+        assert first.get('acl_graph_capture', 0) or first.get('acl_graph_replay', 0)
+        set_num_ai_cores(get_num_ai_cores() - 1)
+        assert get_num_vector_cores() == default_cores - 2
+        _, changed = _events(call)
+        assert changed.get('acl_graph_capture', 0) > 0
+        assert seen[-1] == default_cores - 2
+        count = len(seen)
+        set_num_ai_cores(get_num_ai_cores())
+        _, repeated = _events(call)
+        assert repeated.get('acl_graph_replay', 0) > 0
+        assert len(seen) == count
+        reset_runtime_config()
+        _, restored = _events(call)
+        assert restored.get('acl_graph_capture', 0) > 0
+    finally:
+        reset_runtime_config()
 
 
 def unbind_ref(from_: torch.Tensor) -> list[torch.Tensor]:
@@ -181,3 +241,102 @@ def test_unbind_benchmark(
         time_us=t_us,
         extras={'bandwidth_gbs': total_bytes / 1e9 / (t_us / 1e6)},
     )
+
+
+@torch.inference_mode()
+def test_unbind_compile_replay() -> None:
+    x = torch.randn((64, 1024), dtype=torch.float32, device='npu')
+    compiled = _compiled(unbind)
+    current = x.clone()
+    for step, scale in enumerate((1.0, 2.0, 3.0)):
+        if step == 1:
+            current.copy_(x * scale)
+        elif step == 2:
+            current = x * scale
+        result, events = _events(lambda value=current: compiled(value))
+        assert len(result) == current.shape[0]
+        assert len({part.data_ptr() for part in result}) == len(result)
+        for actual, expected in zip(result, current.unbind(0), strict=True):
+            torch.testing.assert_close(actual, expected)
+        assert events.get('acl_graph_capture', 0) or events.get('acl_graph_replay', 0)
+        if step == 1:
+            assert events.get('acl_graph_replay', 0) > 0
+        del result
+
+
+@pytest.mark.parametrize('transposed', [False, True])
+@torch.inference_mode()
+def test_unbind_schema_and_fake(transposed: bool) -> None:
+    x = torch.randn((4, 3, 5), device='npu') if transposed else torch.randn((4, 64), device='npu')
+    if transposed:
+        x = x.transpose(1, 2)
+    torch.library.opcheck(unbind, (x,), test_utils=('test_schema', 'test_faketensor'))
+    if transposed:
+        assert all(part.stride() == (3, 1) and part.is_contiguous() for part in unbind(x))
+
+
+def _flatten_first_unbound(x: torch.Tensor) -> torch.Tensor:
+    return unbind(x)[0].view(-1)
+
+
+def _branch_on_unbound_contiguity(x: torch.Tensor) -> torch.Tensor:
+    part = unbind(x)[0]
+    return part + 10 if part.is_contiguous() else part
+
+
+@pytest.mark.parametrize(
+    'consumer', [_flatten_first_unbound, _branch_on_unbound_contiguity], ids=['view', 'contiguity-branch']
+)
+@torch.inference_mode()
+def test_unbind_transposed_compile_composition(consumer) -> None:
+    initial = torch.arange(30, dtype=torch.float32, device='npu').reshape(2, 3, 5).transpose(1, 2)
+    replacement = (torch.arange(30, dtype=torch.float32, device='npu') + 20).reshape(2, 3, 5).transpose(1, 2)
+    current = initial
+    compiled = _compiled(consumer)
+    for step in range(3):
+        if step == 1:
+            current.copy_(initial + 10)
+        elif step == 2:
+            current = replacement
+        assert current.stride() == initial.stride()
+        expected = consumer(current)
+        actual, events = _events(lambda value=current: compiled(value))
+        torch.testing.assert_close(actual, expected)
+        assert events.get('acl_graph_capture', 0) or events.get('acl_graph_replay', 0)
+        if step == 1:
+            assert events.get('acl_graph_replay', 0) > 0
+
+
+@pytest.mark.parametrize(
+    'kernel_name,shape', [('_unbind_tl_ascend_small', (64, 1024)), ('_unbind_tl_ascend', (5, 256))]
+)
+@torch.inference_mode()
+def test_unbind_compile_core_configuration(kernel_name, shape, monkeypatch) -> None:
+    x = torch.randn(shape, device='npu')
+    run = _compiled(unbind)
+    factory = getattr(unbind_kernel, kernel_name)
+    assert_core_config_recompiles(lambda: run(x), factory, monkeypatch)
+
+
+@torch.inference_mode()
+def test_unbind_env_core_configuration(monkeypatch) -> None:
+    x = torch.randn((5, 256), device='npu')
+    run = _compiled(unbind)
+    factory = getattr(unbind_kernel, '_unbind_tl_ascend')  # noqa: B009
+    seen = record_tir_cores(factory, monkeypatch)
+    default = get_num_vector_cores()
+    try:
+        _events(lambda: run(x))
+        monkeypatch.setenv('OPS_TILELANG_NUM_VECTOR_CORES', str(default - 4))
+        clear_runtime_caches()
+        _, changed = _events(lambda: run(x))
+        assert changed.get('acl_graph_capture', 0) > 0
+        assert seen[-1] == default - 4
+        monkeypatch.delenv('OPS_TILELANG_NUM_VECTOR_CORES')
+        clear_runtime_caches()
+        _, restored = _events(lambda: run(x))
+        assert restored.get('acl_graph_capture', 0) > 0
+        assert get_num_vector_cores() == default
+    finally:
+        monkeypatch.delenv('OPS_TILELANG_NUM_VECTOR_CORES', raising=False)
+        reset_runtime_config()

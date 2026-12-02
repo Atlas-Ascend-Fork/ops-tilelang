@@ -3,8 +3,6 @@
 import tilelang
 from tilelang.ascend import language as T
 
-from cann_ops_tilelang.config import get_num_vector_cores
-
 
 @tilelang.jit(
     out_idx=None,
@@ -28,6 +26,7 @@ def _rotary_embedding_tl_ascend(
     x_stride_1: int,
     y_stride_0: int,
     y_stride_1: int,
+    num_cores: int,
 ) -> None:
     seqlen = T.dynamic('seqlen')
     seqlen_ro = T.dynamic('seqlen_ro')
@@ -51,7 +50,6 @@ def _rotary_embedding_tl_ascend(
         heads_per_tile -= 1
     head_tiles = nheads // heads_per_tile
     threads = 256 if heads_per_tile * half_d >= 4096 else 128
-    num_cores = get_num_vector_cores()
     num_stages = 4 if use_simd_fast_path else 1
 
     @T.macro

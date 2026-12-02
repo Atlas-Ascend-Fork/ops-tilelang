@@ -6,8 +6,6 @@ import tilelang
 from tilelang.ascend import language as T
 from tilelang.ascend.language import simd as S
 
-from cann_ops_tilelang.config import get_num_vector_cores
-
 
 @tilelang.jit(
     out_idx=None,
@@ -36,6 +34,7 @@ def _norm_fwd_tl_ascend(
     residual_out_stride_s: int,
     x2_stride_s: int,
     y_origin_stride_s: int,
+    num_cores: int,
     do_fp8_cast: bool = False,
     num_per_channels: int = 1,
     round_sf: bool = False,
@@ -54,7 +53,6 @@ def _norm_fwd_tl_ascend(
     sf_stride_s = T.dynamic('sf_stride_s')
     sf_stride_g = T.dynamic('sf_stride_g')
 
-    num_cores = get_num_vector_cores()
     num_groups = (d + num_per_channels - 1) // num_per_channels
     padded_num_groups = ((num_groups + 63) // 64) * 64  # ceil64 for batch scale computation
     num_group_vectors = padded_num_groups // 64

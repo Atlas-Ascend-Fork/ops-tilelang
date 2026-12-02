@@ -1,13 +1,67 @@
+import re
 from collections.abc import Callable
 from typing import Any
 
 import pytest
 import torch
 
+from cann_ops_tilelang.attention import rope_kernel
 from cann_ops_tilelang.attention.rope import rotary_embedding
-from cann_ops_tilelang.config import get_device
+from cann_ops_tilelang.config import (
+    get_device,
+    get_num_ai_cores,
+    get_num_vector_cores,
+    reset_runtime_config,
+    set_num_ai_cores,
+)
 
 pytestmark = pytest.mark.npu
+
+
+def _compiled(op):
+    return torch.compile(op, backend='npugraph_ex', fullgraph=True, dynamic=False)
+
+
+def _events(call):
+    with torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU]) as profile:
+        result = call()
+        torch.npu.synchronize()
+    counts = {event.key: event.count for event in profile.key_averages()}
+    assert counts.get('fx_run_eagerly', 0) == 0
+    return result, counts
+
+
+def assert_core_config_recompiles(call, factory, monkeypatch) -> None:
+    seen = []
+    original = factory.get_tir
+
+    def recorded(*args, **kwargs):
+        tir = original(*args, **kwargs)
+        binding = re.search(r'thread_binding\((\d+)', tir.script())
+        assert binding is not None
+        seen.append(int(binding.group(1)))
+        return tir
+
+    monkeypatch.setattr(factory, 'get_tir', recorded)
+    default_cores = get_num_vector_cores()
+    try:
+        _, first = _events(call)
+        assert first.get('acl_graph_capture', 0) or first.get('acl_graph_replay', 0)
+        set_num_ai_cores(get_num_ai_cores() - 1)
+        assert get_num_vector_cores() == default_cores - 2
+        _, changed = _events(call)
+        assert changed.get('acl_graph_capture', 0) > 0
+        assert seen[-1] == default_cores - 2
+        count = len(seen)
+        set_num_ai_cores(get_num_ai_cores())
+        _, repeated = _events(call)
+        assert repeated.get('acl_graph_replay', 0) > 0
+        assert len(seen) == count
+        reset_runtime_config()
+        _, restored = _events(call)
+        assert restored.get('acl_graph_capture', 0) > 0
+    finally:
+        reset_runtime_config()
 
 
 def assert_close(
@@ -312,4 +366,56 @@ def test_apply_rotary_benchmark(
         },
         time_us=t_us,
         extras={'bandwidth_gbs': total_bytes / 1e9 / (t_us / 1e6)},
+    )
+
+
+@torch.inference_mode()
+def test_rotary_embedding_compile_replay() -> None:
+    positions = torch.arange(8, dtype=torch.int32, device='npu')
+    query = torch.randn((8, 2, 64), dtype=torch.bfloat16, device='npu')
+    cache = torch.randn((16, 64), dtype=torch.float32, device='npu')
+    compiled = _compiled(rotary_embedding)
+    current = query.clone()
+    for step, scale in enumerate((1.0, 2.0, 3.0)):
+        if step == 1:
+            current.copy_(query * scale)
+        elif step == 2:
+            current = query * scale
+        source = current.clone()
+        result, events = _events(lambda value=current: compiled(positions, value, None, None, None, 64, cache, True))
+        half = 32
+        cos = cache[positions, :half]
+        sin = cache[positions, half:]
+        expected = torch.cat(
+            (
+                source[..., :half].float() * cos[:, None] - source[..., half:].float() * sin[:, None],
+                source[..., :half].float() * sin[:, None] + source[..., half:].float() * cos[:, None],
+            ),
+            -1,
+        )
+        torch.testing.assert_close(current, expected.to(query.dtype), atol=3e-2, rtol=1e-2)
+        assert result is None
+        assert events.get('acl_graph_capture', 0) or events.get('acl_graph_replay', 0)
+        if step == 1:
+            assert events.get('acl_graph_replay', 0) > 0
+
+
+@torch.inference_mode()
+def test_rotary_embedding_schema_and_fake() -> None:
+    positions = torch.arange(4, dtype=torch.int32, device='npu')
+    query = torch.randn((4, 2, 64), device=positions.device)
+    cache = torch.randn((16, 64), device=positions.device)
+    args = (positions, query, None, None, None, 64, cache, True)
+    torch.library.opcheck(rotary_embedding, args, test_utils=('test_schema', 'test_faketensor'))
+
+
+@torch.inference_mode()
+def test_rotary_embedding_compile_core_configuration(monkeypatch) -> None:
+    positions = torch.arange(8, dtype=torch.int32, device='npu')
+    query = torch.randn((8, 2, 64), device=positions.device)
+    cache = torch.randn((16, 64), device=positions.device)
+    run = _compiled(rotary_embedding)
+    factory = getattr(rope_kernel, '_rotary_embedding_tl_ascend')  # noqa: B009
+    assert_core_config_recompiles(
+        lambda: run(positions, query, None, None, None, 64, cache, True), factory, monkeypatch
     )

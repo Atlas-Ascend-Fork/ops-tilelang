@@ -5,8 +5,6 @@ from typing import Any
 import tilelang
 from tilelang.ascend import language as T
 
-from cann_ops_tilelang.config import get_num_vector_cores
-
 
 @tilelang.jit(
     out_idx=None,
@@ -18,16 +16,16 @@ from cann_ops_tilelang.config import get_num_vector_cores
 )
 def _unbind_tl_ascend(
     from_stride0: int,
+    num_cores: int,
 ) -> Any:
     req_cnt = T.dynamic('req_cnt')
     nbytes = T.dynamic('nbytes')
-    num_cores = get_num_vector_cores()
     block_bytes = 32768
 
     @T.prim_func
     def _unbind(
         from_bytes: T.StridedTensor[(req_cnt, nbytes), (from_stride0, 1), T.int8],
-        out_ptrs: T.Tensor[(req_cnt,), T.ptr],
+        out_bytes: T.Tensor[(req_cnt, nbytes), T.int8],
     ) -> None:
         with T.Kernel(num_cores) as pid:
             copy_ub = T.alloc_shared((block_bytes,), T.int8)
@@ -38,14 +36,15 @@ def _unbind_tl_ascend(
                 group_size=1,
                 num_stages=0,
             ):
-                out = T.make_tensor(out_ptrs[pid_n], (nbytes,), T.int8)
                 offset = pid_b * block_bytes
                 valid_bytes = T.min(block_bytes, nbytes - offset)
                 T.copy(
                     from_bytes[pid_n, offset : offset + valid_bytes],
                     copy_ub[:valid_bytes],
                 )
-                T.copy(copy_ub[:valid_bytes], out[offset : offset + valid_bytes])
+                start = offset
+                end = offset + valid_bytes
+                T.copy(copy_ub[:valid_bytes], out_bytes[pid_n, start:end])
 
     return _unbind
 
@@ -71,7 +70,7 @@ def _unbind_tl_ascend_small(
     @T.prim_func
     def _unbind(
         from_bytes: T.StridedTensor[(req_cnt, block_bytes), (from_stride0, 1), T.int8],
-        out_ptrs: T.Tensor[(req_cnt,), T.ptr],
+        out_bytes: T.Tensor[(req_cnt, block_bytes), T.int8],
     ) -> None:
         with T.Kernel(num_cores) as pid:
             if requests_per_task == 1:
@@ -86,9 +85,8 @@ def _unbind_tl_ascend_small(
                     group_size=1,
                     num_stages=num_stages,
                 ):
-                    out = T.make_tensor(out_ptrs[req_id], (block_bytes,), T.int8)
                     T.copy(from_bytes[req_id, :], copy_ub)
-                    T.copy(copy_ub, out)
+                    T.copy(copy_ub, out_bytes[req_id, :])
             else:
                 copy_ub = T.alloc_shared((requests_per_task, block_bytes), T.int8)
                 T.annotate_buffer_versions({copy_ub: num_stages})
@@ -106,7 +104,6 @@ def _unbind_tl_ascend_small(
                     )
                     for req_offset in T.unroll(requests_per_task, explicit=True):
                         req_id = req_start + req_offset
-                        out = T.make_tensor(out_ptrs[req_id], (block_bytes,), T.int8)
-                        T.copy(copy_ub[req_offset, :], out)
+                        T.copy(copy_ub[req_offset, :], out_bytes[req_id, :])
 
     return _unbind
