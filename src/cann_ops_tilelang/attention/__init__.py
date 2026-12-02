@@ -13,6 +13,7 @@ __all__ = [
     'prepare_v33_decode_metadata',
     'rotary_embedding',
     'select_state_slice',
+    'sparse_mla_fwd',
     'store_index_kv_cache',
     'store_kv_cache',
     'store_kv_cache_llama',
@@ -33,4 +34,5 @@ from .prepare_cp_mirror import prepare_for_mirror_cp
 from .prepare_llama_decode_metadata import prepare_llama_decode_metadata
 from .prepare_v33_decode_metadata import prepare_v33_decode_metadata
 from .rope import rotary_embedding
+from .sparse_mla_fwd import sparse_mla_fwd
 from .state_cache import load_state_to_cache, select_state_slice
