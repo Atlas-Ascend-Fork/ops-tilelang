@@ -33,6 +33,7 @@ __all__ = [
     'mhc_sinkhorn_backward',
     'mhc_sinkhorn_forward',
     'moe_topk_gate',
+    'moe_topk_gate_with_unmapped_topk_idx',
     'normalize_weight',
     'topk_gate',
     'cast_back',
@@ -75,6 +76,7 @@ __all__ = [
     'load_kv_cache_llama',
     'load_state_to_cache',
     'log_softmax',
+    'log_softmax_inplace',
     'norm_fn',
     'prepare_for_mirror_cp',
     'prepare_image_attn_pos_id',
@@ -86,6 +88,7 @@ __all__ = [
     'select_state_slice',
     'shuffle_image_tokens',
     'softmax',
+    'softmax_inplace',
     'softmax_and_logsoftmax',
     'sparse_mla_fwd',
     'store_index_kv_cache',
@@ -145,7 +148,7 @@ from .mhc import (
     mhc_sinkhorn_backward,
     mhc_sinkhorn_forward,
 )
-from .moe import moe_topk_gate, normalize_weight, topk_gate
+from .moe import moe_topk_gate, moe_topk_gate_with_unmapped_topk_idx, normalize_weight, topk_gate
 from .multimodal import (
     attn_rel_h_rel_w,
     bmp_to_patches,
@@ -182,9 +185,11 @@ from .sampling import (
     get_prompt_logprobs_tensor,
     get_sum_smaller_probs,
     log_softmax,
+    log_softmax_inplace,
     random_sampling,
     softmax,
     softmax_and_logsoftmax,
+    softmax_inplace,
 )
 from .tensor import (
     compute_seqlens_k_zos,

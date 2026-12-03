@@ -3,8 +3,6 @@ import torch
 from tilelang.ascend import language as T
 from tilelang.ascend.language import simd as S
 
-from cann_ops_tilelang.config import get_num_vector_cores
-
 
 def get_block_size(vocab_size: int) -> int:
     # A larger AIV tile helps production vocabularies; 8192 avoids excess tail work on smaller shapes.
@@ -30,10 +28,11 @@ def _softmax_tl_ascend(
     do_logsoftmax: bool,
     inplace_softmax: bool,
     inplace_logsoftmax: bool,
+    *,
+    num_cores: int,
 ) -> None:
     """Ascend AIV implementation shared by the softmax family."""
     num_tokens, logits_stride0 = T.dynamic('num_tokens'), T.dynamic('logits_stride0')
-    num_cores = get_num_vector_cores()
     num_vocab_blocks = (vocab_size + vocab_block_size - 1) // vocab_block_size
 
     vector_lanes = 64

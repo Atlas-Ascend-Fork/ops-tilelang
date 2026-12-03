@@ -55,3 +55,21 @@ def test_normalize_weight_benchmark(benchmark_timer, benchmark_record, params):
         time_us=t_us,
         bandwidth_gbs=bandwidth_gbs,
     )
+
+
+def normalize_weight_graph_reference(weights):
+    denominator = weights.sum(dim=1) + 1e-20
+    return denominator, weights / denominator.unsqueeze(1)
+
+
+@pytest.mark.parametrize('tokens', [0, 129])
+@torch.inference_mode()
+def test_normalize_weight_compile(tokens):
+    from tests.sampling.test_sampler import check_sampling_graph
+
+    # Keep the replay updates non-negative, as in the existing routing-weight tests.
+    weights = torch.rand((tokens, 9), device=get_device()) * 0.25
+    weights[::2] = 0
+    check_sampling_graph(
+        cann_ops_tilelang.normalize_weight, normalize_weight_graph_reference, (weights,), rtol=0, atol=2e-6
+    )

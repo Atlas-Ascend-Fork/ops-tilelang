@@ -2,7 +2,6 @@ import tilelang
 from tilelang.ascend import language as T
 from tilelang.ascend.language import simd as S
 
-from cann_ops_tilelang.config import get_num_vector_cores
 from cann_ops_tilelang.utils import align_up, ceil_div
 
 
@@ -45,8 +44,8 @@ def get_moe_topk_gate_kernel(
     has_bias: bool,
     has_image_token_mask: bool,
     has_force_random: bool,
+    num_cores: int,
 ):
-    num_cores = get_num_vector_cores()
     vector_length = 64
     num_stages = 2
     # Seven FP32 vectors cover the largest tested expert axis (448) in one

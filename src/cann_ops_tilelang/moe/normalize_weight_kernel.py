@@ -1,13 +1,10 @@
 import tilelang
 from tilelang.ascend import language as T
 
-from cann_ops_tilelang.config import get_num_vector_cores
-
 
 @tilelang.jit
-def get_normalize_weight_kernel(num_topk: int):
+def get_normalize_weight_kernel(num_topk: int, *, num_cores: int):
     """Normalize top-k routing weights on Ascend NPU."""
-    num_cores = get_num_vector_cores()
     num_tokens = T.dynamic('num_tokens')
 
     tile = 128

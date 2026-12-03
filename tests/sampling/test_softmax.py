@@ -1,13 +1,20 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 import pytest
 import torch
 
 from cann_ops_tilelang.config import get_device
-from cann_ops_tilelang.sampling.softmax import log_softmax, softmax, softmax_and_logsoftmax
+from cann_ops_tilelang.sampling.softmax import (
+    log_softmax,
+    log_softmax_inplace,
+    softmax,
+    softmax_and_logsoftmax,
+    softmax_inplace,
+)
 
 pytestmark = pytest.mark.npu
 
@@ -119,22 +126,22 @@ def test_softmax_ascend_public_variants_and_stability() -> None:
     _check_logsoftmax(logits, logprob, 5e-5)
 
     softmax_input = logits.clone()
-    softmax_inplace = softmax(softmax_input, inplace=True)
-    assert softmax_inplace.data_ptr() == softmax_input.data_ptr()
-    assert torch.equal(softmax_inplace, prob)
+    assert softmax_inplace(softmax_input) is None
+    assert torch.equal(softmax_input, prob)
 
     logsoftmax_input = logits.clone()
-    logsoftmax_inplace = log_softmax(logsoftmax_input, inplace=True)
-    assert logsoftmax_inplace.data_ptr() == logsoftmax_input.data_ptr()
-    assert torch.equal(logsoftmax_inplace, logprob)
+    assert log_softmax_inplace(logsoftmax_input) is None
+    assert torch.equal(logsoftmax_input, logprob)
 
     wide_logits = torch.randn((2, 16385), dtype=torch.float32, device='npu')
     wide_prob = softmax(wide_logits)
     wide_logprob = log_softmax(wide_logits)
     wide_softmax_input = wide_logits.clone()
-    assert torch.equal(softmax(wide_softmax_input, inplace=True), wide_prob)
+    assert softmax_inplace(wide_softmax_input) is None
+    assert torch.equal(wide_softmax_input, wide_prob)
     wide_logsoftmax_input = wide_logits.clone()
-    assert torch.equal(log_softmax(wide_logsoftmax_input, inplace=True), wide_logprob)
+    assert log_softmax_inplace(wide_logsoftmax_input) is None
+    assert torch.equal(wide_logsoftmax_input, wide_logprob)
 
 
 @pytest.mark.benchmark
@@ -219,3 +226,84 @@ def test_log_softmax_benchmark(
         time_us=t_us,
         extras={'bandwidth_gbs': elem_bytes * 2 / 1e9 / (t_us / 1e6)},
     )
+
+
+_SOFTMAX_OPS = {
+    'softmax': softmax,
+    'log_softmax': log_softmax,
+    'softmax_and_logsoftmax': softmax_and_logsoftmax,
+    'softmax_inplace': softmax_inplace,
+    'log_softmax_inplace': log_softmax_inplace,
+}
+
+
+def _softmax_reference(x, entry):
+    if entry == 'softmax_and_logsoftmax':
+        return torch.softmax(x.float(), dim=-1).to(x.dtype), torch.log_softmax(x.float(), dim=-1).to(x.dtype)
+    compute = torch.log_softmax if entry.startswith('log_') else torch.softmax
+    output = compute(x.float(), dim=-1).to(x.dtype)
+    if entry.endswith('_inplace'):
+        x.copy_(output)
+        return None
+    return output
+
+
+def _softmax_graph_case(entry, dtype=torch.float32, rows=3, hidden=257, padding=7):
+    from importlib import import_module
+
+    from tests.sampling.test_sampler import SamplingGraphCase
+
+    storage = torch.randn((rows, hidden + padding), dtype=dtype, device=get_device())
+    x = storage[:, :hidden]
+    return SamplingGraphCase(
+        _SOFTMAX_OPS[entry],
+        partial(_softmax_reference, entry=entry),
+        (x,),
+        import_module('cann_ops_tilelang.sampling.softmax'),
+        '_softmax_tl_ascend',
+        entry.endswith('_inplace'),
+    )
+
+
+@pytest.mark.parametrize('entry', _SOFTMAX_OPS)
+@pytest.mark.parametrize('dtype', [torch.float16, torch.bfloat16, torch.float32])
+@torch.inference_mode()
+def test_softmax_compile(entry, dtype):
+    from tests.sampling.test_sampler import check_sampling_graph
+
+    case = _softmax_graph_case(entry, dtype)
+    check_sampling_graph(case.op, case.reference, case.args, mutates_input=case.mutates_input)
+
+
+@pytest.mark.parametrize('entry', _SOFTMAX_OPS)
+@torch.inference_mode()
+def test_softmax_compile_core_config(entry, monkeypatch):
+    from tests.sampling.test_sampler import check_sampling_core_config
+
+    check_sampling_core_config(_softmax_graph_case(entry, rows=97), monkeypatch)
+
+
+@pytest.mark.parametrize('entry', _SOFTMAX_OPS)
+def test_softmax_fake_without_runtime_queries(entry, monkeypatch):
+    from importlib import import_module
+
+    from torch._subclasses.fake_tensor import FakeTensor, FakeTensorMode
+    from torch.utils._pytree import tree_leaves
+
+    module = import_module('cann_ops_tilelang.sampling.softmax')
+
+    def reject_query(*args, **kwargs):
+        raise AssertionError('Fake execution must not query runtime tuning or build kernels.')
+
+    for name in ('require_ascend', 'get_num_vector_cores', 'get_block_size', '_softmax_tl_ascend'):
+        monkeypatch.setattr(module, name, reject_query)
+    with FakeTensorMode():
+        x = torch.empty((3, 264), dtype=torch.bfloat16, device='npu')[:, :257]
+        result = _SOFTMAX_OPS[entry](x)
+        if entry.endswith('_inplace'):
+            assert result is None
+        else:
+            for value in tree_leaves(result):
+                assert isinstance(value, FakeTensor)
+                assert value.shape == x.shape and value.stride() == (257, 1)
+                assert value.dtype == x.dtype and value.device == x.device

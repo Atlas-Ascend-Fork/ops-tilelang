@@ -13,6 +13,7 @@ import torch
 
 _ASCEND_DEVICE_NODE = '/dev/davinci_manager'
 _NUM_VECTOR_CORES_ENV = 'OPS_TILELANG_NUM_VECTOR_CORES'
+_TOPK_MIN_CORES_ENV = 'OPS_TILELANG_TOPK_MIN_CORES'
 _PRINT_KERNEL_SOURCE_ENV = 'OPS_TILELANG_PRINT_KERNEL_SOURCE'
 _DEFAULT_TOKEN_ALIGNMENT = 128
 _DEFAULT_QUANT_CLAMP_MIN_VALUES = {
@@ -27,6 +28,7 @@ _quant_clamp_min_values = _DEFAULT_QUANT_CLAMP_MIN_VALUES.copy()
 _compiler_core_config = (_num_ai_cores_override, os.getenv(_NUM_VECTOR_CORES_ENV))
 _compiler_quant_clamp_config = _quant_clamp_min_values.copy()
 _compiler_token_alignment_config = _token_alignment
+_compiler_topk_min_cores_config = os.getenv(_TOPK_MIN_CORES_ENV)
 
 
 def _reset_compiler_on_core_config_change() -> None:
@@ -50,6 +52,14 @@ def _reset_compiler_on_token_alignment_change() -> None:
     if _token_alignment != _compiler_token_alignment_config:
         torch.compiler.reset()
         _compiler_token_alignment_config = _token_alignment
+
+
+def _reset_compiler_on_topk_min_cores_config_change() -> None:
+    global _compiler_topk_min_cores_config
+    current = os.getenv(_TOPK_MIN_CORES_ENV)
+    if current != _compiler_topk_min_cores_config:
+        torch.compiler.reset()
+        _compiler_topk_min_cores_config = current
 
 
 @lru_cache(maxsize=1)
@@ -198,11 +208,12 @@ def reset_runtime_config() -> None:
 def clear_runtime_caches() -> None:
     """Clear hardware queries and invalidate graphs after core configuration changes.
 
-    Call this after changing OPS_TILELANG_NUM_VECTOR_CORES. Repeated calls with
-    unchanged core settings retain the compiler cache.
+    Call this after changing OPS_TILELANG_NUM_VECTOR_CORES or OPS_TILELANG_TOPK_MIN_CORES.
+    Repeated calls with unchanged core settings retain the compiler cache.
     """
 
     is_ascend_available.cache_clear()
     get_num_ai_cores.cache_clear()
     get_num_vector_cores.cache_clear()
     _reset_compiler_on_core_config_change()
+    _reset_compiler_on_topk_min_cores_config_change()

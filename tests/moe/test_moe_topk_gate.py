@@ -138,6 +138,13 @@ def get_kwargs(params, fix_routing):
     )
 
 
+def _call_moe_topk_gate(*args, **kwargs):
+    unmapped = kwargs.pop('unmapped_topk_idx', None)
+    if unmapped is None:
+        return cann_ops_tilelang.moe_topk_gate(*args, **kwargs)
+    return cann_ops_tilelang.moe_topk_gate_with_unmapped_topk_idx(*args[:6], unmapped, *args[6:], **kwargs)
+
+
 def assert_uniform_distribution(values: torch.Tensor, num_bins: int, description: str):
     """Assert that values are approximately uniformly distributed across [0, num_bins) using chi-squared test."""
     if values.numel() < num_bins * 10:
@@ -187,22 +194,8 @@ def test_moe_topk_gate(params):
             return {k: v.clone() if k == 'unmapped_topk_idx' else v for (k, v) in tensor_dict.items()}
 
         kwargs_ref = clone(kwargs)
-        kwargs_out = clone(kwargs)
 
-        topk_idx, topk_weights = cann_ops_tilelang.moe_topk_gate(*args, **kwargs)
-        num_physical_topk = num_topk + num_shared_experts if use_shared_as_routed else num_topk
-        topk_idx_out = torch.empty(
-            (num_tokens + num_padded_tokens, num_physical_topk), dtype=torch.int64, device=get_device()
-        )
-        topk_weights_out = torch.empty(
-            num_tokens + num_padded_tokens, num_physical_topk, dtype=torch.float32, device=get_device()
-        )
-        cann_ops_tilelang.moe_topk_gate(*args, **kwargs_out, out=(topk_idx_out, topk_weights_out))
-
-        assert_equal(topk_idx, topk_idx_out)
-        assert_equal(topk_weights, topk_weights_out)
-        assert_equal(kwargs['unmapped_topk_idx'], kwargs_out['unmapped_topk_idx'])
-
+        topk_idx, topk_weights = _call_moe_topk_gate(*args, **kwargs)
         # Compare against torch reference for tokens where force_random is False
         kwargs_ref_no_fr = {k: v for k, v in kwargs_ref.items() if k != 'force_random'}
         topk_idx_ref, topk_weights_ref = torch_moe_topk_gate(*args, **kwargs_ref_no_fr)
@@ -289,7 +282,7 @@ def test_moe_topk_gate(params):
         fix_routing = False
         kwargs = get_kwargs(params, fix_routing)
         kwargs['bias'], kwargs['image_bias'], kwargs['image_token_mask'] = None, None, None
-        topk_idx, topk_weights = cann_ops_tilelang.moe_topk_gate(*args, **kwargs)
+        topk_idx, topk_weights = _call_moe_topk_gate(*args, **kwargs)
         assert torch.all(
             topk_idx[:num_tokens, :num_topk] == torch.arange(0, num_topk, dtype=topk_idx.dtype, device=topk_idx.device)
         )
@@ -316,7 +309,7 @@ def generate_benchmark_func(params):
     )
 
     def run_moe_topk_gate():
-        return cann_ops_tilelang.moe_topk_gate(*args, **kwargs)
+        return _call_moe_topk_gate(*args, **kwargs)
 
     num_bytes = count_bytes(logits)
     return run_moe_topk_gate, num_bytes
@@ -328,7 +321,7 @@ def test_moe_topk_gate_multi_group():
     logits = torch.zeros((1, num_routed_experts), dtype=torch.float32, device=get_device())
     logits[0, -1] = 100.0
 
-    topk_idx, topk_weights = cann_ops_tilelang.moe_topk_gate(
+    topk_idx, topk_weights = _call_moe_topk_gate(
         logits,
         num_topk=1,
         use_shared_as_routed=False,
@@ -349,7 +342,7 @@ def test_moe_topk_gate_force_random_is_unique():
     logits = torch.zeros((num_tokens, num_routed_experts), dtype=torch.float32, device=get_device())
     force_random = torch.ones((num_tokens,), dtype=torch.bool, device=get_device())
 
-    topk_idx, _ = cann_ops_tilelang.moe_topk_gate(
+    topk_idx, _ = _call_moe_topk_gate(
         logits,
         num_topk=num_topk,
         use_shared_as_routed=False,
@@ -379,3 +372,129 @@ def test_moe_topk_gate_benchmark(benchmark_timer, benchmark_record, params):
         time_us=t_us,
         bandwidth_gbs=bandwidth_gbs,
     )
+
+
+def routing_graph_reference(*args):
+    if isinstance(args[6], torch.Tensor):
+        return torch_moe_topk_gate(*args[:6], *args[7:-1], unmapped_topk_idx=args[6])
+    return torch_moe_topk_gate(*args[:-1])
+
+
+def routing_graph_case(scoring_func, with_unmapped, tokens=17, device=None, shared=True):
+    from importlib import import_module
+
+    from tests.sampling.test_sampler import SamplingGraphCase
+
+    device = get_device() if device is None else device
+    logits = torch.randn((tokens, 16), device=device)
+    args = (logits, 4, shared, 2, 1.5, 1)
+    logical_experts = 18 if shared else 16
+    options = (
+        scoring_func,
+        torch.arange(tokens, device=device) % 3 != 0,
+        torch.randn(16, device=device),
+        torch.randn(16, device=device),
+        torch.arange(tokens, device=device) % 2 == 0,
+        None,
+        torch.arange(logical_experts * 2, dtype=torch.int32, device=device).reshape(logical_experts, 2),
+        torch.full((logical_experts,), 2, dtype=torch.int32, device=device),
+        None,
+    )
+    op = cann_ops_tilelang.moe_topk_gate
+    if with_unmapped:
+        op = cann_ops_tilelang.moe_topk_gate_with_unmapped_topk_idx
+        # A strided logical-index buffer checks the kernel's existing stride support.
+        backing = torch.zeros((tokens, 8), dtype=torch.int64, device=device)
+        args += (backing[:, :4],)
+    return SamplingGraphCase(
+        op,
+        routing_graph_reference,
+        args + options,
+        import_module('cann_ops_tilelang.moe.moe_topk_gate'),
+        'get_moe_topk_gate_kernel',
+        with_unmapped,
+    )
+
+
+@pytest.mark.parametrize(
+    ('scoring_func', 'with_unmapped', 'shared'),
+    [('identity', False, False), ('sigmoid', True, True), ('softmax', False, True), ('sqrtsoftplus', True, False)],
+)
+@torch.inference_mode()
+def test_moe_topk_gate_compile(scoring_func, with_unmapped, shared):
+    from tests.sampling.test_sampler import check_sampling_graph
+
+    case = routing_graph_case(scoring_func, with_unmapped, shared=shared)
+    check_sampling_graph(case.op, case.reference, case.args, mutates_input=case.mutates_input, rtol=1e-5, atol=1e-8)
+
+
+@pytest.mark.parametrize('with_unmapped', [False, True])
+@torch.inference_mode()
+def test_moe_topk_gate_compile_empty(with_unmapped):
+    from tests.sampling.test_sampler import check_sampling_graph
+
+    case = routing_graph_case('identity', with_unmapped, tokens=0)
+    check_sampling_graph(case.op, case.reference, case.args, mutates_input=case.mutates_input, rtol=1e-5, atol=1e-8)
+
+
+def routing_binding_inputs(with_unmapped, use_defaults):
+    required = dict(
+        logits=torch.empty((1, 4)),
+        num_topk=2,
+        use_shared_as_routed=False,
+        num_shared_experts=0,
+        routed_scaling_factor=1.5,
+        ep_rank=1,
+    )
+    if with_unmapped:
+        required['unmapped_topk_idx'] = torch.empty((1, 2), dtype=torch.int64)
+    optional = dict(
+        scoring_func='sigmoid',
+        mask=torch.ones(1, dtype=torch.bool),
+        bias=torch.ones(4),
+        image_bias=torch.zeros(4),
+        image_token_mask=torch.zeros(1, dtype=torch.bool),
+        fix_routing_mask=torch.zeros(1, dtype=torch.bool),
+        to_physical_map=torch.arange(4, dtype=torch.int32).reshape(4, 1),
+        logical_count=torch.ones(4, dtype=torch.int32),
+        force_random=torch.ones(1, dtype=torch.bool),
+    )
+    if use_defaults:
+        optional = dict.fromkeys(optional)
+        optional['scoring_func'] = 'identity'
+    return required, optional
+
+
+def check_routing_bound_value(actual, expected):
+    if isinstance(expected, torch.Tensor) or expected is None:
+        assert actual is expected
+    elif isinstance(expected, float):
+        torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    else:
+        assert actual == expected
+
+
+@pytest.mark.parametrize('with_unmapped', [False, True])
+@pytest.mark.parametrize('style', ['defaults', 'positional', 'keywords'])
+def test_moe_topk_gate_schema_binding(with_unmapped, style, monkeypatch):
+    from importlib import import_module
+    from unittest.mock import Mock
+
+    module = import_module('cann_ops_tilelang.moe.moe_topk_gate')
+    required, optional = routing_binding_inputs(with_unmapped, style == 'defaults')
+    implementation = Mock(return_value=(torch.empty((1, 2), dtype=torch.int64), torch.empty((1, 2))))
+    # Exercise dispatcher binding without launching an NPU kernel.
+    monkeypatch.setattr(module, '_moe_topk_gate_impl', implementation)
+    op = cann_ops_tilelang.moe_topk_gate_with_unmapped_topk_idx if with_unmapped else cann_ops_tilelang.moe_topk_gate
+    if style == 'defaults':
+        op(**required)
+    elif style == 'positional':
+        op(*(required | optional).values())
+    else:
+        op(**(required | optional))
+    implementation.assert_called_once()
+    bound = implementation.call_args.args[0]
+    for name, value in (required | optional).items():
+        check_routing_bound_value(getattr(bound, name), value)
+    if not with_unmapped:
+        assert bound.unmapped_topk_idx is None

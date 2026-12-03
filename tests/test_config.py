@@ -162,3 +162,16 @@ def test_token_alignment_invalidates_only_changed_configuration(monkeypatch):
     reset_compiler.assert_called_once_with()
     config.reset_runtime_config()
     assert reset_compiler.call_count == 2
+
+
+def test_clear_runtime_caches_invalidates_topk_min_cores(core_config_runtime, monkeypatch):
+    monkeypatch.delenv('OPS_TILELANG_TOPK_MIN_CORES', raising=False)
+    config.clear_runtime_caches()
+    core_config_runtime.reset_mock()
+    for cap, count in [('4', 1), ('4', 1), ('8', 2), ('invalid', 3), (None, 4)]:
+        if cap is None:
+            monkeypatch.delenv('OPS_TILELANG_TOPK_MIN_CORES')
+        else:
+            monkeypatch.setenv('OPS_TILELANG_TOPK_MIN_CORES', cap)
+        config.clear_runtime_caches()
+        assert core_config_runtime.call_count == count
