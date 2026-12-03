@@ -52,6 +52,7 @@ __all__ = [
     'swiglu_forward_and_per_token_cast_with_clamped_count',
     'swiglu_forward_with_clamped_count',
     'unpack_from_e2m1fn_x2',
+    'adamw_update',
     'apply_token_bitmask_inplace',
     'attn_rel_h_rel_w',
     'bmp_to_patches',
@@ -153,6 +154,7 @@ from .multimodal import (
     shuffle_image_tokens,
 )
 from .normalization import layer_norm_fn, norm_fn
+from .optim import adamw_update
 from .quant import (
     cast_back,
     per_block_cast,
