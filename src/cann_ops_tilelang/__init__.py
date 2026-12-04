@@ -60,6 +60,7 @@ __all__ = [
     'compute_seqlens_k_zos',
     'compute_seqlens_q_by_confidence_rates',
     'convert_kv_index',
+    'embedding_lookup',
     'fused_sample',
     'gather',
     'gather_engram_tokens_zos',
@@ -193,6 +194,7 @@ from .sampling import (
 )
 from .tensor import (
     compute_seqlens_k_zos,
+    embedding_lookup,
     gather,
     gather_engram_tokens_zos,
     gather_input_ids_zos,
