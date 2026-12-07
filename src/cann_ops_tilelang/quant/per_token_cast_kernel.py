@@ -7,8 +7,6 @@ import tilelang
 from tilelang.ascend import language as T
 from tilelang.ascend.language import simd as S
 
-from cann_ops_tilelang.config import get_num_vector_cores
-
 from .common import CastInputConfig, CastOutputConfig, get_sf_shape
 
 
@@ -104,7 +102,7 @@ PACKED_PREQUANT_ROWS = 32
 RAW_TILE_BYTES = 64 * 1024
 
 
-def tall_prequant_tile_pays(num_tokens: int, hidden: int) -> bool:
+def tall_prequant_tile_pays(num_tokens: int, hidden: int, num_cores: int) -> bool:
     if num_tokens <= 0 or hidden % TILE_COUNT_GRANULARITY:
         return False
     tall_tiles = -(-num_tokens // TALL_PREQUANT_ROWS)
@@ -113,7 +111,7 @@ def tall_prequant_tile_pays(num_tokens: int, hidden: int) -> bool:
     if rows_tall != rows_short:
         return False
     hidden_tiles = hidden // TILE_COUNT_GRANULARITY
-    return tall_tiles * hidden_tiles >= 2 * get_num_vector_cores()
+    return tall_tiles * hidden_tiles >= 2 * num_cores
 
 
 def get_per_token_cast_kernel_asc(
@@ -125,6 +123,8 @@ def get_per_token_cast_kernel_asc(
     cast_only: bool = False,
     stochastic_cast: bool = False,
     small_batch: bool = True,
+    *,
+    num_cores: int,
 ):
     group_size = out_config.sf_block[1]
 
@@ -142,6 +142,7 @@ def get_per_token_cast_kernel_asc(
 
     if prequant_row_major_path_ok(hidden, in_config, out_config, sf_only, cast_only, stochastic_cast, small_batch):
         return _get_prequant_row_major_cast_kernel(
+            num_cores=num_cores,
             hidden=hidden,
             token_stride=token_stride,
             in_config=in_config,
@@ -150,6 +151,7 @@ def get_per_token_cast_kernel_asc(
 
     if group_size in (16, 32, 64, 128):
         return _get_grouped_cast_kernel(
+            num_cores=num_cores,
             hidden=hidden,
             token_stride=token_stride,
             in_config=in_config,
@@ -163,6 +165,7 @@ def get_per_token_cast_kernel_asc(
     assert not in_config.with_sf, 'pre-quantized input requires grouped output scales'
     assert group_size == hidden and hidden % 64 == 0
     return _get_full_row_cast_kernel(
+        num_cores=num_cores,
         hidden=hidden,
         token_stride=token_stride,
         input_dtype=in_config.dtype,
@@ -183,6 +186,8 @@ def _get_grouped_cast_kernel(
     cast_only: bool,
     stochastic_cast: bool,
     small_batch: bool = True,
+    *,
+    num_cores: int,
 ):
     group_size = out_config.sf_block[1]
     assert group_size in (16, 32, 64, 128)
@@ -195,7 +200,6 @@ def _get_grouped_cast_kernel(
         assert input_dtype in (T.float32, T.bfloat16)
         input_block_m, input_group_size = 1, 1
 
-    num_cores = get_num_vector_cores()
     raw_row_major = not has_input_sf and not out_config.use_tma_aligned_col_major_sf and not out_config.use_packed_ue8m0
     raw_packed_row_major = (
         not has_input_sf and not out_config.use_tma_aligned_col_major_sf and out_config.use_packed_ue8m0
@@ -2154,12 +2158,12 @@ def _get_full_row_cast_kernel(
     sf_only: bool,
     cast_only: bool,
     stochastic_cast: bool,
+    num_cores: int,
 ):
     assert out_config.sf_block == (1, hidden)
     assert hidden % 64 == 0
     assert input_dtype in (T.float32, T.bfloat16)
 
-    num_cores = get_num_vector_cores()
     block_k = 1024
     num_hidden_tiles = T.ceildiv(hidden, block_k)
     is_bf16_input = input_dtype == T.bfloat16
@@ -2505,6 +2509,7 @@ def _get_prequant_row_major_cast_kernel(
     token_stride: int,
     in_config: CastInputConfig,
     out_config: CastOutputConfig,
+    num_cores: int,
 ):
     input_dtype = in_config.dtype
     is_fp4_input = input_dtype == T.float4_e2m1fn
@@ -2516,7 +2521,6 @@ def _get_prequant_row_major_cast_kernel(
     block_m = PREQUANT_ROW_MAJOR_ROWS
     block_k = PREQUANT_ROW_MAJOR_BLOCK_K
     num_stages = 2
-    num_cores = get_num_vector_cores()
     num_hidden_tiles = hidden // block_k
     chunks_per_row = block_k // 256
     groups_per_tile = block_k // group_size

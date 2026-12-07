@@ -330,6 +330,7 @@ def test_norm_fp8_cast(
     # Step 2: Cast bf16 output to fp8 independently
     ref_fp8, ref_scale = per_token_cast(
         out_bf16,
+        None,
         'e4m3',
         num_per_channels=fp8_npc,
         round_sf=round_sf,
@@ -494,7 +495,7 @@ def test_norm_per_token_cast_compile_composition():
 
     def model(value, norm_weight):
         normalized = rms_norm_ref(value, norm_weight, 1e-6)
-        return per_token_cast(normalized, 'e4m3', 32, round_sf=True)
+        return per_token_cast(normalized, None, 'e4m3', 32, round_sf=True)
 
     compiled = torch.compile(model, backend='npugraph_ex', fullgraph=True, dynamic=False)
     for step in range(3):

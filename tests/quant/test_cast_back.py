@@ -57,6 +57,7 @@ def generate_test_data_per_token(params):
     x = torch.randn((num_tokens, hidden), dtype=str_to_dtype(out_dtype), device=get_device())
     x_fp8, x_sf = cann_ops_tilelang.per_token_cast(
         x,
+        None,
         fmt,
         num_per_channels=num_per_channels,
         use_tma_aligned_col_major_sf=use_tma_aligned_col_major_sf,

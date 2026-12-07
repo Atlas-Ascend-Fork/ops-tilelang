@@ -1,6 +1,7 @@
 import logging
 import math
 import os
+from functools import partial
 
 import pytest
 import torch
@@ -186,6 +187,15 @@ def generate_benchmark_params() -> list[dict]:
     return _generate_exhaustive_test_params(0)
 
 
+def _split_cast_input(kwargs):
+    kwargs = dict(kwargs)
+    x = kwargs['x']
+    kwargs['x_sf'] = None
+    if isinstance(x, tuple):
+        kwargs['x'], kwargs['x_sf'] = x
+    return kwargs
+
+
 @pytest.mark.parametrize('params', generate_test_params(get_test_level()), ids=make_param_id)
 def test_per_token_cast(params):
     num_tokens = params['num_tokens']
@@ -198,24 +208,17 @@ def test_per_token_cast(params):
     x_block_size = params.get('x_block_size')
     fmt = params['fmt']
 
-    in_with_sf_factor = in_dtype in ('e4m3', 'e2m1')
     # Test correctness
     x, original_x, base_args, in_with_sf_factor = generate_test_data(params)
 
     def func():
         return cann_ops_tilelang.per_token_cast(
-            **base_args,
+            **_split_cast_input(base_args),
             num_per_channels=num_per_channels,
         )
 
-    def func_ref():
-        return cast(
-            **base_args,
-            block_size=(1, num_per_channels),
-        )
-
     x_casted, x_sf = func()
-    x_casted_ref, x_sf_ref = func_ref()
+    x_casted_ref, x_sf_ref = cast(**base_args, block_size=(1, num_per_channels))
     x_casted_back = cast_back((x_casted, x_sf), 'fp32', (1, num_per_channels))
 
     if use_packed_ue8m0:
@@ -236,6 +239,7 @@ def test_per_token_cast(params):
         x_non_contiguous.copy_(original_x)
         x_non_contiguous_casted, x_non_contiguous_sf = cann_ops_tilelang.per_token_cast(
             x=x_non_contiguous,
+            x_sf=None,
             fmt=fmt,
             x_block_size=x_block_size,
             use_tma_aligned_col_major_sf=use_tma_aligned_col_major_sf,
@@ -283,7 +287,7 @@ def test_per_token_cast_full_row(fmt, use_tma_aligned_col_major_sf, use_packed_u
         use_packed_ue8m0=use_packed_ue8m0,
     )
 
-    x_casted, x_sf = cann_ops_tilelang.per_token_cast(x, **kwargs)
+    x_casted, x_sf = cann_ops_tilelang.per_token_cast(x, None, **kwargs)
     x_casted_ref, x_sf_ref = cast(
         x,
         fmt,
@@ -304,7 +308,7 @@ def test_per_token_cast_group16_hidden_tail():
     num_tokens = 31
     hidden = 176
     x = torch.randn((num_tokens, hidden), dtype=torch.bfloat16, device=get_device())
-    x_casted, x_sf = cann_ops_tilelang.per_token_cast(x, 'e4m3', num_per_channels=16, round_sf=True)
+    x_casted, x_sf = cann_ops_tilelang.per_token_cast(x, None, 'e4m3', num_per_channels=16, round_sf=True)
     x_casted_ref, x_sf_ref = cast(x, 'e4m3', block_size=(1, 16), round_sf=True)
 
     assert_equal(x_casted, x_casted_ref)
@@ -337,7 +341,9 @@ def test_per_token_cast_prequantized_packed_row_major(in_dtype, fmt):
         use_packed_ue8m0=True,
     )
 
-    x_casted, x_sf = cann_ops_tilelang.per_token_cast(x_quantized, num_per_channels=32, **cast_kwargs)
+    x_casted, x_sf = cann_ops_tilelang.per_token_cast(
+        x_quantized[0], x_quantized[1], num_per_channels=32, **cast_kwargs
+    )
     x_casted_ref, x_sf_ref = cast(x_quantized, block_size=(1, 32), **cast_kwargs)
 
     assert_equal(x_casted, x_casted_ref)
@@ -353,9 +359,9 @@ def test_per_token_cast_full_row_stochastic():
     x = torch.randn((num_tokens, hidden), dtype=torch.float32, device=get_device())
     kwargs = dict(fmt='e4m3', num_per_channels=hidden, round_sf=True)
 
-    x_stochastic, sf_stochastic = cann_ops_tilelang.per_token_cast(x, **kwargs, stochastic_cast=True)
-    x_stochastic_again, sf_stochastic_again = cann_ops_tilelang.per_token_cast(x, **kwargs, stochastic_cast=True)
-    x_nearest, sf_nearest = cann_ops_tilelang.per_token_cast(x, **kwargs)
+    x_stochastic, sf_stochastic = cann_ops_tilelang.per_token_cast(x, None, **kwargs, stochastic_cast=True)
+    x_stochastic_again, sf_stochastic_again = cann_ops_tilelang.per_token_cast(x, None, **kwargs, stochastic_cast=True)
+    x_nearest, sf_nearest = cann_ops_tilelang.per_token_cast(x, None, **kwargs)
 
     assert_equal(x_stochastic, x_stochastic_again)
     assert_equal(sf_stochastic, sf_stochastic_again)
@@ -372,10 +378,10 @@ def test_set_amax_clamp_for_quant():
     hidden = 32
     default_clamp = get_amax_clamp_for_quant('e4m3')
     x = torch.randn((num_tokens, hidden), dtype=torch.bfloat16, device=get_device())
-    _, sf_default = cann_ops_tilelang.per_token_cast(x, 'e4m3', num_per_channels=hidden, round_sf=False)
+    _, sf_default = cann_ops_tilelang.per_token_cast(x, None, 'e4m3', num_per_channels=hidden, round_sf=False)
     set_amax_clamp_for_quant('e4m3', 1e6)
     try:
-        x_kernel, sf_kernel = cann_ops_tilelang.per_token_cast(x, 'e4m3', num_per_channels=hidden, round_sf=False)
+        x_kernel, sf_kernel = cann_ops_tilelang.per_token_cast(x, None, 'e4m3', num_per_channels=hidden, round_sf=False)
         x_ref, sf_ref = cast(x, 'e4m3', block_size=(1, hidden), round_sf=False)
         assert_equal(x_kernel, x_ref)
         assert_equal(sf_kernel, sf_ref)
@@ -398,10 +404,14 @@ def test_per_token_cast_stochastic(params):
     scale = ref.abs().mean()
 
     def func_stochastic():
-        return cann_ops_tilelang.per_token_cast(**base_args, num_per_channels=num_per_channels, stochastic_cast=True)
+        return cann_ops_tilelang.per_token_cast(
+            **_split_cast_input(base_args), num_per_channels=num_per_channels, stochastic_cast=True
+        )
 
     def func_nearest():
-        return cann_ops_tilelang.per_token_cast(**base_args, num_per_channels=num_per_channels, stochastic_cast=False)
+        return cann_ops_tilelang.per_token_cast(
+            **_split_cast_input(base_args), num_per_channels=num_per_channels, stochastic_cast=False
+        )
 
     if ref.shape[0] == 0:
         func_stochastic()
@@ -458,7 +468,7 @@ def test_per_token_cast_benchmark(benchmark_timer, benchmark_record, params):
 
     def func():
         return cann_ops_tilelang.per_token_cast(
-            **base_args,
+            **_split_cast_input(base_args),
             num_per_channels=num_per_channels,
         )
 
@@ -485,7 +495,7 @@ def test_per_token_cast_stochastic_benchmark(benchmark_timer, benchmark_record, 
 
     def func():
         return cann_ops_tilelang.per_token_cast(
-            **base_args,
+            **_split_cast_input(base_args),
             num_per_channels=num_per_channels,
             stochastic_cast=True,
         )
@@ -544,7 +554,7 @@ def test_vllm_per_token_cast_benchmark(benchmark_timer, benchmark_record, params
 
     def func():
         return cann_ops_tilelang.per_token_cast(
-            **base_args,
+            **_split_cast_input(base_args),
             num_per_channels=num_per_channels,
         )
 
@@ -635,7 +645,7 @@ def test_per_token_cast_compile_layout(fmt, tma, packed, tokens):
             x = torch.randn_like(x)
         before = x.clone()
         expected = _reference(x, kw)
-        result = compiled(x, **kw)
+        result = compiled(x, None, **kw)
         _check(result, expected, hidden, group, packed)
         packed_shape = (tokens, (groups + 1) // 2)
         shape = packed_shape if packed else (tokens, groups)
@@ -660,7 +670,7 @@ def test_per_token_cast_compile_strided(dtype):
             x.neg_().add_(0.25)
         before = backing.clone()
         expected = _reference(x, kw)
-        result = compiled(x, **kw)
+        result = compiled(x, None, **kw)
         _check(result, expected, hidden, group, False)
         assert x.stride() == (hidden * 2, 1)
         assert_equal(backing, before)
@@ -700,51 +710,12 @@ def test_per_token_cast_compile_prequantized(source_fmt, fmt, source_tma):
         before = tuple(t.clone() for t in source)
         before_layout = tuple((t.stride(), t.storage_offset()) for t in source)
         expected = _reference(source, kw)
-        result = compiled(source, **kw)
+        result = compiled(source[0], source[1], **kw)
         _check(result, expected, hidden, group, False)
         for value, snapshot, layout in zip(source, before, before_layout, strict=True):
             # clone may compact a strided view; compare its values separately.
             assert_equal(value, snapshot, check_stride=False)
             assert (value.stride(), value.storage_offset()) == layout
-        del result
-
-
-@pytest.mark.parametrize(
-    ('fmt', 'packed', 'raw_sf'),
-    [
-        ('e4m3', False, False),
-        ('e2m1', True, False),
-        ('e4m3', True, True),
-    ],
-)
-@torch.inference_mode()
-def test_per_token_cast_compile_out(fmt, packed, raw_sf):
-    hidden, group = 512, 32
-    x = torch.randn((31, hidden), dtype=torch.bfloat16, device=get_device())
-    kw = dict(fmt=fmt, num_per_channels=group, round_sf=True, use_packed_ue8m0=packed)
-    expected = _reference(x, kw)
-    out = tuple(torch.empty_like(t) for t in expected)
-    if raw_sf:
-        out = (out[0], out[1].view(torch.uint8))
-    compiled = _compiled()
-    for step in range(3):
-        if step == 1:
-            x.neg_().add_(0.125)
-        elif step == 2:
-            x = torch.randn_like(x)
-            out = tuple(torch.empty_like(t) for t in out)
-        for buffer in out:
-            buffer.view(torch.uint8).fill_(0x5A)
-        before = x.clone()
-        expected = _reference(x, kw)
-        result = compiled(x, **kw, out=out)
-        _check(result, expected, hidden, group, packed)
-        assert result[0] is out[0]
-        assert result[0].data_ptr() == out[0].data_ptr()
-        assert result[1].data_ptr() == out[1].data_ptr()
-        sf_view = out[1].view(torch.int16) if packed else out[1]
-        _check((out[0], sf_view), expected, hidden, group, packed)
-        assert_equal(x, before)
         del result
 
 
@@ -759,9 +730,9 @@ def test_per_token_cast_compile_stochastic():
             x.neg_().add_(0.125)
         elif step == 2:
             x = torch.randn_like(x)
-        expected = cann_ops_tilelang.per_token_cast(x, **kw)
+        expected = cann_ops_tilelang.per_token_cast(x, None, **kw)
         for _ in range(2):
-            result = compiled(x, **kw)
+            result = compiled(x, None, **kw)
             _check(result, expected, 512, 512, False)
             del result
 
@@ -776,7 +747,7 @@ def test_per_token_cast_compile_config_change():
         for clamp in (default, 1e6, default):
             set_amax_clamp_for_quant('e4m3', clamp)
             expected = _reference(x, kw)
-            result = compiled(x, **kw)
+            result = compiled(x, None, **kw)
             _check(result, expected, 512, 128, False)
             del result
     finally:
@@ -784,35 +755,20 @@ def test_per_token_cast_compile_config_change():
 
 
 @pytest.mark.parametrize('fmt', ['e4m3', 'e2m1'])
-@pytest.mark.parametrize('with_out', [False, True], ids=['allocate', 'out'])
-def test_per_token_cast_compile_opcheck(with_out, fmt):
+def test_per_token_cast_compile_opcheck(fmt):
     x = torch.randn((31, 512), dtype=torch.bfloat16, device=get_device())
-    args = (x, None, fmt, 32, None, [False, True, False, False], get_amax_clamp_for_quant(fmt))
-    op = torch.ops.cann_ops_tilelang.per_token_cast.default
-    if with_out:
-        dtype = torch.float8_e4m3fn if fmt == 'e4m3' else torch.int8
-        width = 512 if fmt == 'e4m3' else 256
-        args += (
-            torch.empty((31, width), dtype=dtype, device=x.device),
-            torch.empty((31, 16), dtype=torch.float32, device=x.device),
-        )
-        op = torch.ops.cann_ops_tilelang.per_token_cast_out.default
-    # TorchNPU isclose cannot compare FP8 inputs inside PyTorch's schema checker.
-    # FP4 covers the same mutation schema; FP8 writes/aliases are byte-checked above.
-    checks = ('test_faketensor',) if with_out and fmt == 'e4m3' else ('test_schema', 'test_faketensor')
-    torch.library.opcheck(op, args, test_utils=checks)
+    torch.library.opcheck(
+        cann_ops_tilelang.per_token_cast,
+        (x, None, fmt, 32),
+        kwargs=dict(round_sf=True),
+        test_utils=('test_schema', 'test_faketensor'),
+    )
 
 
-@pytest.mark.parametrize('with_out', [False, True], ids=['allocate', 'out'])
 @torch.inference_mode()
-def test_per_token_cast_compile_replay(with_out):
+def test_per_token_cast_compile_replay():
     x = torch.randn((31, 512), dtype=torch.bfloat16, device=get_device())
     kw = dict(fmt='e4m3', num_per_channels=32, round_sf=True)
-    if with_out:
-        kw['out'] = (
-            torch.empty_like(x, dtype=torch.float8_e4m3fn),
-            torch.empty((31, 16), dtype=torch.float32, device=x.device),
-        )
     compiled = _compiled()
     records = []
     for step in range(3):
@@ -820,7 +776,7 @@ def test_per_token_cast_compile_replay(with_out):
             x.neg_().add_(0.125)
         expected = _reference(x, kw)
         with torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU]) as profile:
-            result = compiled(x, **kw)
+            result = compiled(x, None, **kw)
             torch.npu.synchronize()
         events = {event.key: event.count for event in profile.key_averages()}
         counts = {name: events.get(name, 0) for name in ('acl_graph_capture', 'acl_graph_replay', 'fx_run_eagerly')}
@@ -839,14 +795,14 @@ def test_per_token_cast_compile_replay(with_out):
 @pytest.mark.parametrize('packed', [False, True])
 def test_per_token_cast_compile_fake_layout(fmt, tma, packed):
     x = torch.randn((31, 176), dtype=torch.bfloat16, device=get_device())
-    args = (x, None, fmt, 16, None, [tma, True, packed, False], get_amax_clamp_for_quant(fmt))
+    args = (x, None, fmt, 16, None, tma, True, packed)
     torch.library.opcheck(torch.ops.cann_ops_tilelang.per_token_cast.default, args, test_utils=('test_faketensor',))
 
 
 @torch.inference_mode()
 def test_per_token_cast_compile_composition():
     def model(x):
-        data, scale = cann_ops_tilelang.per_token_cast(x + 0.25, 'e4m3', 32, round_sf=True)
+        data, scale = cann_ops_tilelang.per_token_cast(x + 0.25, None, 'e4m3', 32, round_sf=True)
         return (data.float() * scale.repeat_interleave(32, dim=1)).sum(dim=1)
 
     x = torch.randn((31, 512), dtype=torch.bfloat16, device=get_device())
@@ -912,75 +868,26 @@ def test_per_token_cast_variants_compile_layout(entry, fmt, tma, packed, tokens)
 
 
 @pytest.mark.parametrize('entry', ['sf_only', 'precomputed'])
-@pytest.mark.parametrize(
-    ('fmt', 'packed', 'raw_out'),
-    [
-        ('e4m3', False, False),
-        ('e2m1', True, False),
-        ('e4m3', True, True),
-    ],
-)
-@torch.inference_mode()
-def test_per_token_cast_variants_compile_out(entry, fmt, packed, raw_out):
+def test_per_token_cast_variants_compile_opcheck(entry):
     x = torch.randn((31, 512), dtype=torch.bfloat16, device=get_device())
-    kw = dict(fmt=fmt, num_per_channels=32, round_sf=True, use_packed_ue8m0=packed)
+    scale = cast(x, 'e2m1', (1, 32), round_sf=True)[1]
     op = (
         cann_ops_tilelang.per_token_cast_with_sf_only
         if entry == 'sf_only'
         else cann_ops_tilelang.per_token_cast_with_precomputed_sf
     )
-    compiled = torch.compile(op, backend='npugraph_ex', fullgraph=True, dynamic=False)
-    reference = _reference(x, kw)
-    out = torch.empty_like(reference[1 if entry == 'sf_only' else 0])
-    if entry == 'sf_only' and raw_out:
-        out = out.view(torch.uint8)
-    for step in range(3):
-        if step == 1:
-            x.neg_().add_(0.125)
-        elif step == 2:
-            x = torch.randn_like(x)
-            out = torch.empty_like(out)
-        out.view(torch.uint8).fill_(0x5A)
-        before = x.clone()
-        reference = _reference(x, kw)
-        if entry == 'sf_only':
-            result = compiled(x, out_sf=out, **kw)
-            _check((reference[0], result), reference, 512, 32, packed)
-            assert result.data_ptr() == out.data_ptr()
-        else:
-            sf = _raw_precomputed_scale(reference[1], False, packed)
-            sf_before = sf.clone()
-            result = compiled(x, sf=sf, out=out, **kw)
-            _check((result, reference[1]), reference, 512, 32, packed)
-            assert result is out
-            assert_equal(sf, sf_before)
-        assert_equal(x, before)
-        del result
-
-
-@pytest.mark.parametrize('entry', ['sf_only', 'precomputed'])
-@pytest.mark.parametrize('with_out', [False, True])
-def test_per_token_cast_variants_compile_opcheck(entry, with_out):
-    x = torch.randn((31, 512), dtype=torch.bfloat16, device=get_device())
-    kw = dict(fmt='e2m1', num_per_channels=32, round_sf=True)
-    reference = _reference(x, kw)
-    prefix = 'per_token_cast_with_' + ('sf_only' if entry == 'sf_only' else 'precomputed_sf')
-    args = (x,)
-    if entry == 'precomputed':
-        args += (reference[1],)
-    args += ('e2m1', 32, [False, True, False, False], get_amax_clamp_for_quant('e2m1'))
-    if with_out:
-        args += (torch.empty_like(reference[1 if entry == 'sf_only' else 0]),)
-        prefix += '_out'
+    args = (x, 'e2m1', 32) + ((scale,) if entry == 'precomputed' else ())
     torch.library.opcheck(
-        getattr(torch.ops.cann_ops_tilelang, prefix).default, args, test_utils=('test_schema', 'test_faketensor')
+        op,
+        args,
+        kwargs=dict(round_sf=True),
+        test_utils=('test_schema', 'test_faketensor'),
     )
 
 
 @pytest.mark.parametrize('entry', ['sf_only', 'precomputed'])
-@pytest.mark.parametrize('with_out', [False, True])
 @torch.inference_mode()
-def test_per_token_cast_variants_compile_replay(entry, with_out):
+def test_per_token_cast_variants_compile_replay(entry):
     x = torch.randn((31, 512), dtype=torch.bfloat16, device=get_device())
     kw = dict(fmt='e4m3', num_per_channels=32, round_sf=True)
     op = (
@@ -991,7 +898,6 @@ def test_per_token_cast_variants_compile_replay(entry, with_out):
     compiled = torch.compile(op, backend='npugraph_ex', fullgraph=True, dynamic=False)
     reference = _reference(x, kw)
     sf = reference[1].clone()
-    out = torch.empty_like(reference[1 if entry == 'sf_only' else 0])
     records = []
     for step in range(3):
         if step:
@@ -1001,14 +907,12 @@ def test_per_token_cast_variants_compile_replay(entry, with_out):
         call_kw = dict(kw)
         if entry == 'precomputed':
             call_kw['sf'] = sf
-        if with_out:
-            call_kw['out_sf' if entry == 'sf_only' else 'out'] = out
         with torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU]) as profile:
             result = compiled(x, **call_kw)
             torch.npu.synchronize()
         events = {e.key: e.count for e in profile.key_averages()}
         counts = {name: events.get(name, 0) for name in ('acl_graph_capture', 'acl_graph_replay', 'fx_run_eagerly')}
-        logger.info('%s out=%s call %s: %s', entry, with_out, step, counts)
+        logger.info('%s call %s: %s', entry, step, counts)
         records.append(counts)
         if entry == 'sf_only':
             _check((reference[0], result), reference, 512, 32, False)
@@ -1059,3 +963,69 @@ def test_per_token_cast_precomputed_compile_scale_updates():
         assert_equal(result, expected)
         assert_equal(scale, before)
         del result
+
+
+@pytest.mark.parametrize('entry', ['cast', 'sf_only', 'precomputed'])
+@torch.inference_mode()
+def test_per_token_cast_compile_config_updates(entry, monkeypatch):
+    from importlib import import_module
+
+    from tests.testing.quant import (
+        check_quant_config_result,
+        check_quant_config_updates,
+        compile_quant_graph,
+        quant_config_test_context,
+        record_quant_config_factory,
+    )
+
+    op = {
+        'cast': cann_ops_tilelang.per_token_cast,
+        'sf_only': cann_ops_tilelang.per_token_cast_with_sf_only,
+        'precomputed': cann_ops_tilelang.per_token_cast_with_precomputed_sf,
+    }[entry]
+    with quant_config_test_context(monkeypatch) as patch:
+        calls = record_quant_config_factory(
+            import_module('cann_ops_tilelang.quant.per_token_cast'), 'get_per_token_cast_kernel_asc', patch
+        )
+        x = torch.linspace(-5e-5, 5e-5, 31 * 128, device=get_device()).reshape(31, 128).to(torch.bfloat16)
+        initial = cast(x, 'e4m3', (1, 32), round_sf=True)
+        args = (x, 'e4m3', 32) + ((initial[1],) if entry == 'precomputed' else ())
+        if entry == 'cast':
+            args = (x, None, 'e4m3', 32)
+        kw = dict(round_sf=True)
+        compiled = compile_quant_graph(partial(op, **kw))
+
+        def check(recapture):
+            reference = cast(x, 'e4m3', (1, 32), round_sf=True, sf=initial[1] if entry == 'precomputed' else None)
+            expected = reference[1] if entry == 'sf_only' else reference
+            return check_quant_config_result(compiled, args, expected, calls, recapture)
+
+        check_quant_config_updates(check, patch)
+
+
+def test_per_token_cast_fake_without_runtime_queries(monkeypatch):
+    from importlib import import_module
+
+    from torch._subclasses.fake_tensor import FakeTensor, FakeTensorMode
+    from torch.utils._pytree import tree_leaves
+
+    module = import_module('cann_ops_tilelang.quant.per_token_cast')
+
+    def reject_runtime_query(*args, **kwargs):
+        raise AssertionError('Fake execution must not query runtime tuning or build kernels.')
+
+    for name in ('get_num_vector_cores', 'get_amax_clamp_for_quant', 'require_ascend', 'get_per_token_cast_kernel_asc'):
+        monkeypatch.setattr(module, name, reject_runtime_query)
+    with FakeTensorMode():
+        x = torch.empty((31, 128), device='npu', dtype=torch.bfloat16)
+        scale = torch.empty((31, 4), device='npu')
+        quantized = torch.empty_like(x, dtype=torch.float8_e4m3fn)
+        results = (
+            module.per_token_cast(x, None, 'e2m1', 32),
+            module.per_token_cast(quantized, scale, 'e2m1', 32, x_block_size=[1, 32]),
+            module.per_token_cast_with_sf_only(x, 'e2m1', 32),
+            module.per_token_cast_with_precomputed_sf(x, 'e2m1', 32, scale),
+        )
+        for value in tree_leaves(results):
+            if not isinstance(value, FakeTensor):
+                raise AssertionError('Expected metadata-only FakeTensor outputs.')

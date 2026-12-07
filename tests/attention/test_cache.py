@@ -46,7 +46,7 @@ def test_kvcache(block_size: int, num_blocks: int, n: int, use_fp8_rope: bool, n
     cache_flat = kv_cache.view(num_blocks, block_size * bytes_per_token)
     cache_block = slot_mapping // block_size
     cache_offset = slot_mapping % block_size
-    ref_quant = per_token_cast(store_kv[:, 0, :], 'e4m3', num_per_channels, round_sf=True, use_packed_ue8m0=True)
+    ref_quant = per_token_cast(store_kv[:, 0, :], None, 'e4m3', num_per_channels, round_sf=True, use_packed_ue8m0=True)
     ref_fp8, ref_sf = ref_quant
     ref_sf_u8 = ref_sf.view(torch.uint8)
     if not use_fp8_rope:
@@ -90,19 +90,25 @@ def test_index_kvcache(block_size: int, num_blocks: int, n: int, mode: str) -> N
     store_index_kv_cache(store_kv, kv_cache, slot_mapping, is_fp4=is_fp4, is_mxfp8=is_mxfp8)
     load_kv = load_index_kv_cache(kv_cache, slot_mapping, is_fp4=is_fp4, is_mxfp8=is_mxfp8)
     if mode == 'fp8':
-        ref = per_token_cast(store_kv.contiguous().view(n, 128), 'e4m3', 128, round_sf=True)
+        ref = per_token_cast(store_kv.contiguous().view(n, 128), None, 'e4m3', 128, round_sf=True)
         ref[1].squeeze_(-1)
         assert torch.equal(ref[0].view(torch.uint8).cpu(), load_kv[0].view(torch.uint8).cpu())
         assert torch.equal(ref[1].cpu(), load_kv[1].cpu())
     elif mode == 'mxfp8':
         ref = per_token_cast(
-            store_kv[:, 0, :], 'e4m3', 32, round_sf=True, use_tma_aligned_col_major_sf=False, use_packed_ue8m0=True
+            store_kv[:, 0, :],
+            None,
+            'e4m3',
+            32,
+            round_sf=True,
+            use_tma_aligned_col_major_sf=False,
+            use_packed_ue8m0=True,
         )
         assert torch.equal(ref[0].view(torch.uint8).cpu(), load_kv[0].view(torch.uint8).cpu())
         assert torch.equal(ref[1].contiguous().view(torch.uint8).flatten().cpu(), load_kv[1].view(torch.uint8).cpu())
     else:
         ref = per_token_cast(
-            store_kv[:, 0, :], 'e2m1', 32, round_sf=True, use_tma_aligned_col_major_sf=True, use_packed_ue8m0=True
+            store_kv[:, 0, :], None, 'e2m1', 32, round_sf=True, use_tma_aligned_col_major_sf=True, use_packed_ue8m0=True
         )
         assert torch.equal(ref[0].view(torch.uint8).cpu(), load_kv[0].view(torch.uint8).cpu())
         assert torch.equal(ref[1].contiguous().view(torch.uint8).flatten().cpu(), load_kv[1].view(torch.uint8).cpu())
@@ -544,7 +550,7 @@ def test_per_token_cast_compile_cache_layout():
     cache = torch.empty((4, 32, 1, 528), dtype=torch.uint8, device=x.device)
 
     def quantize(value):
-        return per_token_cast(value, 'e4m3', 32, round_sf=True, use_packed_ue8m0=True)
+        return per_token_cast(value, None, 'e4m3', 32, round_sf=True, use_packed_ue8m0=True)
 
     compiled = torch.compile(quantize, backend='npugraph_ex', fullgraph=True, dynamic=False)
     for step in range(3):

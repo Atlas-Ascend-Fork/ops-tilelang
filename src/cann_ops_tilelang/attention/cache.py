@@ -308,18 +308,18 @@ def _load_index_without_cache(slot_mapping, is_fp4, is_mxfp8) -> tuple[torch.Ten
     if is_fp4:
         k_bf16 = torch.randn(slot_mapping.shape[0], 128, dtype=torch.bfloat16, device=slot_mapping.device)
         k_fp4, k_sf = per_token_cast(
-            k_bf16, 'e2m1', 32, round_sf=True, use_tma_aligned_col_major_sf=True, use_packed_ue8m0=True
+            k_bf16, None, 'e2m1', 32, round_sf=True, use_tma_aligned_col_major_sf=True, use_packed_ue8m0=True
         )
         return (k_fp4, k_sf.squeeze(-1))
     elif is_mxfp8:
         k_bf16 = torch.randn(slot_mapping.shape[0], 128, dtype=torch.bfloat16, device=slot_mapping.device)
         k_fp8, k_sf = per_token_cast(
-            k_bf16, 'e4m3', 32, round_sf=True, use_tma_aligned_col_major_sf=False, use_packed_ue8m0=True
+            k_bf16, None, 'e4m3', 32, round_sf=True, use_tma_aligned_col_major_sf=False, use_packed_ue8m0=True
         )
         return (k_fp8, k_sf.squeeze(-1))
     else:
         k_bf16 = torch.randn(slot_mapping.shape[0], 128, dtype=torch.bfloat16, device=slot_mapping.device)
-        k_fp8, k_sf = per_token_cast(k_bf16, 'e4m3', 128, round_sf=True)
+        k_fp8, k_sf = per_token_cast(k_bf16, None, 'e4m3', 128, round_sf=True)
         return (k_fp8, k_sf.squeeze(-1))
 
 
