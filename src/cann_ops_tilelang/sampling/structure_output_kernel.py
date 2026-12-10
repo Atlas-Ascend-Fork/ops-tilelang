@@ -6,8 +6,6 @@ import tilelang
 from tilelang.ascend import language as T
 from tilelang.ascend.language import simd as S
 
-from cann_ops_tilelang.config import get_num_vector_cores
-
 BITS_PER_BLOCK = 32
 
 
@@ -17,6 +15,7 @@ def _apply_token_bitmask_inplace_tl_ascend(
     bitmask_size: int,
     max_block_size: int,
     num_stages: int,
+    num_cores: int,
 ) -> Any:
     """Apply a packed per-token bitmask to selected logits rows on Ascend."""
     num_rows = T.dynamic('num_rows')
@@ -25,7 +24,6 @@ def _apply_token_bitmask_inplace_tl_ascend(
     logits_stride = T.dynamic('logits_stride')
     bitmask_stride = T.dynamic('bitmask_stride')
 
-    num_cores = get_num_vector_cores()
     masked_vocab_size = min(logits_vocab_size, bitmask_size * BITS_PER_BLOCK)
     block_size = min(max_block_size, ((masked_vocab_size + 63) // 64) * 64)
     words_per_block = block_size // BITS_PER_BLOCK

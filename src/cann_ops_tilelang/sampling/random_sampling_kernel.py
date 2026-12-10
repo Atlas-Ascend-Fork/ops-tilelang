@@ -4,8 +4,6 @@ import tilelang
 from tilelang.ascend import language as T
 from tilelang.ascend.language import simd as S
 
-from cann_ops_tilelang.config import get_num_vector_cores
-
 
 @tilelang.jit(
     out_idx=None,
@@ -18,6 +16,7 @@ from cann_ops_tilelang.config import get_num_vector_cores
 def _random_sampling_tl_ascend(
     vocab_size: int,
     is_nextn_predict: bool,
+    num_cores: int,
 ) -> Any:
     """Sample one token per row using Ascend vector reductions."""
     num_tokens = T.dynamic('num_tokens')
@@ -36,7 +35,6 @@ def _random_sampling_tl_ascend(
     fine_seg_size = vl // 8  # 8 elements per fine search segment
     sample_case = 1 if is_nextn_predict else 0
     inv_2pow53 = 1.1102230246251565e-16
-    num_cores = get_num_vector_cores()
 
     total_slot = 0
     target_slot = 1

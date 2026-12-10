@@ -495,3 +495,73 @@ def test_fused_sample_ascend_benchmark(
         time_us=time_us,
         extras={'bandwidth_gbs': total_bytes / 1e9 / (time_us / 1e6)},
     )
+
+
+def fused_sample_plain_reference(logits, temperatures):
+    return torch.log_softmax(logits / temperatures[:, None], dim=-1), None, None, None
+
+
+def _check_fused_graph_probabilities(args, kwargs, outputs):
+    logits, temperatures = (value.cpu() for value in args)
+    logprobs = outputs[0].cpu()
+    if kwargs.get('ftp') is not None:
+        starts = kwargs['ftp'].cpu().tolist()
+        packed = []
+        for request, start in enumerate(starts):
+            end = starts[request + 1] if request + 1 < len(starts) else logits.shape[0]
+            packed.extend(logprobs[: end - start, request].unbind())
+        logprobs = torch.stack(packed)
+        lengths = torch.tensor(starts[1:] + [logits.shape[0]]) - torch.tensor(starts)
+        temperatures = temperatures.repeat_interleave(lengths)
+        top_p = kwargs.get('top_p')
+        top_p = top_p.cpu().repeat_interleave(lengths) if top_p is not None else torch.ones_like(temperatures)
+    else:
+        top_p = kwargs.get('top_p')
+        top_p = top_p.cpu() if top_p is not None else torch.ones_like(temperatures)
+    _check_top_p(logprobs.exp(), logits, temperatures, top_p, kwargs.get('top_p') is not None)
+
+
+def fused_sample_graph_reference(*args, **kwargs):
+    outputs = fused_sample(*args, **kwargs)
+    _check_fused_graph_probabilities(args, kwargs, outputs)
+    return outputs
+
+
+def fused_sample_graph_inputs(mode, device=None, vocab=257):
+    device = torch.device('npu') if device is None else device
+    packed = mode == 'reject'
+    rows = 5 if packed else 3
+    logits = torch.randn((rows, vocab + 7), device=device)[:, :vocab]
+    temperatures = torch.ones((3, 2), device=device)[:, 0]
+    kwargs = {}
+    if mode != 'plain':
+        kwargs.update(
+            tag='mtp',
+            top_p=torch.tensor([0.6, 0.8, 0.9], device=device),
+            sample_positions=torch.arange(3, dtype=torch.int32, device=device),
+            seq_seeds=torch.arange(3, dtype=torch.int64, device=device).view(torch.uint64),
+        )
+    if packed:
+        kwargs.update(
+            ftp=torch.tensor([0, 2, 3], dtype=torch.int32, device=device),
+            max_seqlen_q=2,
+            last_nextn_token_logprobs=torch.log_softmax(torch.randn((1, 3, vocab), device=device), dim=-1),
+            last_next_n_token_ids=torch.tensor([[3, -1, 5]], dtype=torch.int32, device=device),
+        )
+    return (logits, temperatures), kwargs
+
+
+@pytest.mark.parametrize('mode', ['plain', 'sample', 'reject'])
+@torch.inference_mode()
+def test_fused_sample_compile(mode):
+    from tests.sampling.test_random_sampling import check_sampling_rng_graph
+
+    args, kwargs = fused_sample_graph_inputs(mode)
+    check_sampling_rng_graph(
+        fused_sample,
+        fused_sample_graph_reference,
+        args,
+        kwargs=kwargs,
+        rtol=1e-5,
+        atol=1e-6,
+    )

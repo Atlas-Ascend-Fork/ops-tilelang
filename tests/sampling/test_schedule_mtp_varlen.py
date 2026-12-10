@@ -145,3 +145,60 @@ def test_compute_seqlens_q_benchmark(
         params={'nextn': nextn, 'num_seqs': num_seqs, 'total_q': total_q},
         time_us=time_us,
     )
+
+
+def update_schedule_graph_inputs(args, kwargs, step):
+    if step == 2:
+        args = tuple(value.clone() if isinstance(value, torch.Tensor) else value for value in args)
+    if step:
+        _, remap, rates, output = args
+        remap.copy_(remap.roll(1))
+        rates.mul_(-0.5).add_(0.75)
+        output.fill_(-7)
+    return args, kwargs
+
+
+@pytest.mark.parametrize(('num_seqs', 'nextn'), [(7, 3), (513, 16)], ids=['fused', 'fallback'])
+@torch.inference_mode()
+def test_compute_seqlens_q_compile(num_seqs, nextn):
+    from tests.sampling.test_random_sampling import check_sampling_rng_graph
+
+    remap = torch.arange(num_seqs, dtype=torch.int32, device=_DEVICE)
+    remap[0] = -1
+    args = (
+        num_seqs * 2,
+        remap,
+        torch.rand((num_seqs, nextn), device=_DEVICE) * 0.8 + 0.1,
+        torch.full((num_seqs,), -7, dtype=torch.int32, device=_DEVICE),
+    )
+    check_sampling_rng_graph(
+        compute_seqlens_q_by_confidence_rates,
+        compute_seqlens_q_by_confidence_rates_ref,
+        args,
+        mutates_input=True,
+        update_inputs=update_schedule_graph_inputs,
+    )
+
+
+@torch.inference_mode()
+def test_compute_seqlens_q_compile_core_config(monkeypatch):
+    from importlib import import_module
+
+    from tests.sampling.test_sampler import SamplingGraphCase, check_sampling_core_config
+
+    rows, nextn = 97, 3
+    args = (
+        rows * 2,
+        torch.arange(rows, dtype=torch.int32, device=_DEVICE),
+        torch.rand((rows, nextn), device=_DEVICE) * 0.8 + 0.1,
+        torch.zeros((rows,), dtype=torch.int32, device=_DEVICE),
+    )
+    case = SamplingGraphCase(
+        compute_seqlens_q_by_confidence_rates,
+        compute_seqlens_q_by_confidence_rates_ref,
+        args,
+        import_module('cann_ops_tilelang.sampling.schedule_mtp_varlen'),
+        '_compute_seqlens_q_by_confidence_rates_tl_ascend',
+        mutates_input=True,
+    )
+    check_sampling_core_config(case, monkeypatch)

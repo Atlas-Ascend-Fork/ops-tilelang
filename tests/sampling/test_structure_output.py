@@ -70,3 +70,85 @@ def test_apply_token_bitmask_inplace_benchmark(
         time_us=t_us,
         extras={'bandwidth_gbs': io_bytes / 1e9 / (t_us / 1e6)},
     )
+
+
+@pytest.mark.parametrize('selected_rows', [1, 5])
+@torch.inference_mode()
+def test_apply_token_bitmask_inplace_compile(selected_rows):
+    from tests.sampling.test_sampler import check_sampling_graph
+
+    device = get_device()
+    logits = torch.randn((9, 272), device=device)[:, 3:262]
+    bitmask = torch.randint(-(2**31), 2**31 - 1, (9, 10), dtype=torch.int32, device=device)[:, 1:9]
+    indices = torch.arange(selected_rows, dtype=torch.int32, device=device) * 2
+    check_sampling_graph(
+        apply_token_bitmask_inplace,
+        apply_token_bitmask_inplace_ref,
+        (logits, bitmask, indices),
+        mutates_input=True,
+        rtol=0,
+        atol=0,
+    )
+
+
+@torch.inference_mode()
+def test_apply_token_bitmask_inplace_compile_core_config(monkeypatch):
+    from importlib import import_module
+
+    from tests.sampling.test_sampler import SamplingGraphCase, check_sampling_core_config
+
+    device = get_device()
+    args = (
+        torch.randn((9, 257), device=device),
+        torch.randint(-(2**31), 2**31 - 1, (9, 9), dtype=torch.int32, device=device),
+        torch.arange(9, dtype=torch.int32, device=device),
+    )
+    case = SamplingGraphCase(
+        apply_token_bitmask_inplace,
+        apply_token_bitmask_inplace_ref,
+        args,
+        import_module('cann_ops_tilelang.sampling.structure_output'),
+        '_apply_token_bitmask_inplace_tl_ascend',
+        mutates_input=True,
+    )
+    check_sampling_core_config(case, monkeypatch)
+
+
+@pytest.mark.parametrize('entry', ['structure_output', 'schedule_mtp_varlen'])
+def test_mask_schedule_fake_without_runtime_queries(entry, monkeypatch):
+    from importlib import import_module
+
+    from torch._subclasses.fake_tensor import FakeTensorMode
+
+    module = (
+        import_module('cann_ops_tilelang.sampling.structure_output')
+        if entry == 'structure_output'
+        else import_module('cann_ops_tilelang.sampling.schedule_mtp_varlen')
+    )
+
+    def reject_query(*args, **kwargs):
+        raise AssertionError('Fake execution must not query runtime configuration or build kernels.')
+
+    names = ['require_ascend', 'get_num_vector_cores', 'should_print_kernel_source']
+    if entry == 'structure_output':
+        names.append('_apply_token_bitmask_inplace_tl_ascend')
+    else:
+        names.extend(
+            (
+                '_compute_seqlens_q_by_confidence_rates_tl_ascend',
+                '_compute_seqlens_q_by_confidence_rates_tl_ascend_fallback',
+            )
+        )
+    for name in names:
+        monkeypatch.setattr(module, name, reject_query)
+    with FakeTensorMode():
+        indices = torch.empty((3,), dtype=torch.int32, device='npu')
+        if entry == 'structure_output':
+            result = module.apply_token_bitmask_inplace(
+                torch.empty((3, 65), device='npu'), torch.empty((3, 3), dtype=torch.int32, device='npu'), indices
+            )
+        else:
+            result = module.compute_seqlens_q_by_confidence_rates(
+                7, indices, torch.empty((4, 3), device='npu'), torch.empty_like(indices)
+            )
+        assert result is None

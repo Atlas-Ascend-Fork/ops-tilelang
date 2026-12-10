@@ -2,19 +2,12 @@
 
 import torch
 
-from cann_ops_tilelang.config import require_ascend, should_print_kernel_source
+from cann_ops_tilelang.config import get_num_vector_cores, require_ascend, should_print_kernel_source
 
 from .random_sampling_kernel import _random_sampling_tl_ascend
 
 
-def random_sampling(
-    probs: torch.Tensor,
-    seq_seeds: torch.Tensor,
-    sample_positions: torch.Tensor,
-    is_nextn_predict: bool = False,
-) -> torch.Tensor:
-    """Sample one token from each probability row."""
-    require_ascend()
+def _validate_random_sampling(probs, seq_seeds, sample_positions):
     if not isinstance(probs, torch.Tensor):
         raise TypeError('probs must be a torch.Tensor.')
     if not isinstance(seq_seeds, torch.Tensor) or not isinstance(sample_positions, torch.Tensor):
@@ -40,12 +33,34 @@ def random_sampling(
     if not seq_seeds.is_contiguous() or not sample_positions.is_contiguous():
         raise ValueError('seq_seeds and sample_positions must be contiguous.')
 
+
+def _random_sampling_impl(probs, seq_seeds, sample_positions, is_nextn_predict):
+    require_ascend()
+    _validate_random_sampling(probs, seq_seeds, sample_positions)
+    num_tokens, vocab_size = probs.shape
     out = torch.empty((num_tokens,), dtype=torch.int32, device=probs.device)
     if num_tokens == 0:
         return out
 
-    kernel = _random_sampling_tl_ascend(vocab_size, is_nextn_predict)
+    kernel = _random_sampling_tl_ascend(vocab_size, is_nextn_predict, num_cores=get_num_vector_cores())
     if should_print_kernel_source():
         print(kernel.get_kernel_source())
     kernel(probs, seq_seeds, sample_positions, out)
     return out
+
+
+@torch.library.custom_op('cann_ops_tilelang::random_sampling', mutates_args=())
+def random_sampling(
+    probs: torch.Tensor,
+    seq_seeds: torch.Tensor,
+    sample_positions: torch.Tensor,
+    is_nextn_predict: bool = False,
+) -> torch.Tensor:
+    """Sample one token from each probability row."""
+    return _random_sampling_impl(probs, seq_seeds, sample_positions, is_nextn_predict)
+
+
+@random_sampling.register_fake
+def _random_sampling_fake(probs, seq_seeds, sample_positions, is_nextn_predict=False):
+    _validate_random_sampling(probs, seq_seeds, sample_positions)
+    return torch.empty((probs.shape[0],), dtype=torch.int32, device=probs.device)

@@ -317,3 +317,184 @@ def test_random_sampling_batch_invariant(n: int, h: int) -> None:
             is_nextn_predict=False,
         )
         assert single.item() == ref[i].item(), f'row {i}: single={single.item()} != batched={ref[i].item()}'
+
+
+def update_sampling_rng_inputs(args, kwargs, step):
+    if step == 2:
+
+        def replace(tensor):
+            if not isinstance(tensor, torch.Tensor):
+                return tensor
+            return torch.empty_strided(tensor.shape, tensor.stride(), dtype=tensor.dtype, device=tensor.device).copy_(
+                tensor
+            )
+
+        args = tuple(replace(value) for value in args)
+        kwargs = {key: replace(value) for key, value in kwargs.items()}
+    if step:
+        for value in args:
+            value.copy_(value.roll(1, dims=-1))
+        for key, value in kwargs.items():
+            if not isinstance(value, torch.Tensor):
+                continue
+            if key == 'seq_seeds':
+                value.view(torch.int64).add_(11)
+            elif key == 'sample_positions':
+                value.add_(3)
+            elif key != 'ftp':
+                value.copy_(value.roll(1, dims=-1))
+    return args, kwargs
+
+
+def random_sampling_graph_reference(probs, seq_seeds, sample_positions, is_nextn_predict=False):
+    # Exact stream equivalence is complemented by independent support/degenerate and GOF checks.
+    result = random_sampling(probs, seq_seeds, sample_positions, is_nextn_predict)
+    assert torch.all((result >= 0) & (result < probs.shape[1]))
+    return result
+
+
+def check_sampling_rng_graph(
+    op,
+    reference,
+    args,
+    *,
+    kwargs=None,
+    rtol=None,
+    atol=1e-5,
+    update_inputs=update_sampling_rng_inputs,
+    mutates_input=False,
+):
+    from torch.utils._pytree import tree_map
+
+    from tests.sampling.test_sampler import _check_sampling_output as check_output
+    from tests.testing.quant import call_quant_graph, check_quant_graph_replay, compile_quant_graph
+
+    compiled = compile_quant_graph(op)
+    kwargs = {} if kwargs is None else kwargs
+    records = []
+    for step in range(3):
+        args, kwargs = update_inputs(args, kwargs, step)
+        snapshots = tree_map(lambda value: value.clone() if isinstance(value, torch.Tensor) else value, (args, kwargs))
+        expected = reference(*snapshots[0], **snapshots[1])
+        actual, events = call_quant_graph(compiled, *args, **kwargs)
+        records.append(events)
+        check_output(actual, expected, rtol=rtol, atol=atol)
+        _check_sampling_rng_inputs((args, kwargs), snapshots)
+        del actual
+    check_quant_graph_replay(records)
+    if not mutates_input:
+        assert records[-1]['acl_graph_capture'] == 0, records
+    _check_sampling_opcheck(op, args, kwargs)
+
+
+def _check_sampling_rng_inputs(inputs, snapshots):
+    from torch.utils._pytree import tree_flatten
+
+    values = tree_flatten(inputs)[0]
+    originals = tree_flatten(snapshots)[0]
+    for value, original in zip(values, originals, strict=True):
+        if isinstance(value, torch.Tensor):
+            if value.dtype == torch.uint64:
+                value, original = value.view(torch.int64), original.view(torch.int64)
+            torch.testing.assert_close(value, original, rtol=0, atol=0)
+
+
+def _check_sampling_opcheck(op, args, kwargs):
+    from unittest.mock import patch
+
+    original_allclose = torch.allclose
+
+    def compare(left, right, *values, **options):
+        # SchemaCheckMode uses allclose for mutation checks; NPU lacks UINT64 isclose.
+        # Comparing signed views is exact and preserves every input bit.
+        if left.dtype == torch.uint64 and right.dtype == torch.uint64:
+            return torch.equal(left.view(torch.int64), right.view(torch.int64))
+        return original_allclose(left, right, *values, **options)
+
+    with patch('torch.allclose', compare):
+        torch.library.opcheck(op, args, kwargs=kwargs, test_utils=('test_schema', 'test_faketensor'))
+
+
+@pytest.mark.parametrize('is_nextn_predict', [False, True])
+@torch.inference_mode()
+def test_random_sampling_compile(is_nextn_predict):
+    device = _test_device()
+    probs = torch.rand((7, 264), device=device)[:, :257]
+    kw = dict(seq_seeds=_seeds(7, 12345), sample_positions=_pos(7), is_nextn_predict=is_nextn_predict)
+    check_sampling_rng_graph(
+        random_sampling,
+        random_sampling_graph_reference,
+        (probs,),
+        kwargs=kw,
+    )
+
+
+def random_sampling_signed_seeds(probs, seq_seeds, sample_positions, is_nextn_predict):
+    # The core-config helper compares int64 snapshots; the op still receives UINT64 seeds.
+    return random_sampling(probs, seq_seeds.view(torch.uint64), sample_positions, is_nextn_predict)
+
+
+@pytest.mark.parametrize('entry', ['random_sampling', 'fused_sample'])
+@torch.inference_mode()
+def test_sampling_rng_compile_core_config(entry, monkeypatch):
+    from importlib import import_module
+
+    from cann_ops_tilelang import fused_sample
+    from tests.sampling.test_fused_sample import fused_sample_plain_reference
+    from tests.sampling.test_sampler import SamplingGraphCase, check_sampling_core_config
+
+    device = _test_device()
+    if entry == 'random_sampling':
+        probs = torch.zeros((97, 64), device=device)
+        probs[:, 13] = 1
+        case = SamplingGraphCase(
+            random_sampling_signed_seeds,
+            lambda weights, *_: weights.argmax(dim=1).int(),
+            (probs, _seeds(97, 123).view(torch.int64), _pos(97), False),
+            import_module('cann_ops_tilelang.sampling.random_sampling'),
+            '_random_sampling_tl_ascend',
+        )
+    else:
+        case = SamplingGraphCase(
+            fused_sample,
+            fused_sample_plain_reference,
+            (torch.randn((257, 64), device=device), torch.ones(257, device=device)),
+            import_module('cann_ops_tilelang.sampling.fused_sample'),
+            '_fused_sample_tl_ascend',
+        )
+    check_sampling_core_config(case, monkeypatch)
+
+
+@pytest.mark.parametrize('entry', ['random_sampling', 'plain', 'reject'])
+def test_sampling_rng_fake_without_runtime_queries(entry, monkeypatch):
+    from importlib import import_module
+
+    from torch._subclasses.fake_tensor import FakeTensor, FakeTensorMode
+    from torch.utils._pytree import tree_leaves
+
+    from cann_ops_tilelang import fused_sample
+    from tests.sampling.test_fused_sample import fused_sample_graph_inputs
+
+    def reject_query(*args, **kwargs):
+        raise AssertionError('Fake execution must not query runtime configuration or compile kernels.')
+
+    module = (
+        import_module('cann_ops_tilelang.sampling.random_sampling')
+        if entry == 'random_sampling'
+        else import_module('cann_ops_tilelang.sampling.fused_sample')
+    )
+    for name in ('require_ascend', 'get_num_vector_cores', 'should_print_kernel_source'):
+        monkeypatch.setattr(module, name, reject_query)
+    factory = '_random_sampling_tl_ascend' if entry == 'random_sampling' else '_get_fused_sample_kernel'
+    monkeypatch.setattr(module, factory, reject_query)
+    with FakeTensorMode():
+        if entry == 'random_sampling':
+            outputs = random_sampling(
+                torch.empty((0, 257), device='npu'),
+                torch.empty((0,), dtype=torch.uint64, device='npu'),
+                torch.empty((0,), dtype=torch.int32, device='npu'),
+            )
+        else:
+            args, kwargs = fused_sample_graph_inputs(entry, device='npu')
+            outputs = fused_sample(*args, **kwargs)
+        assert all(isinstance(value, FakeTensor) for value in tree_leaves(outputs) if value is not None)

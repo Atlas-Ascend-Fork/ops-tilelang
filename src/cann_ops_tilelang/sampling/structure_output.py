@@ -2,21 +2,19 @@
 
 import torch
 
-from cann_ops_tilelang.config import require_ascend, should_print_kernel_source
+from cann_ops_tilelang.config import get_num_vector_cores, require_ascend, should_print_kernel_source
 
 from .structure_output_kernel import BITS_PER_BLOCK, _apply_token_bitmask_inplace_tl_ascend
 
 
-def apply_token_bitmask_inplace(
+def _validate_apply_token_bitmask_inplace(
     logits: torch.Tensor,
     bitmask: torch.Tensor,
     indices: torch.Tensor,
 ) -> None:
-    """Mask disallowed token logits in selected rows in place."""
     for name, tensor in (('logits', logits), ('bitmask', bitmask), ('indices', indices)):
         if not isinstance(tensor, torch.Tensor):
             raise TypeError(f'{name} must be a torch.Tensor.')
-    require_ascend()
     if logits.device.type != 'npu' or bitmask.device != logits.device or indices.device != logits.device:
         raise ValueError('logits, bitmask, and indices must be on the same NPU device.')
     if logits.ndim != 2 or bitmask.ndim != 2 or indices.ndim != 1:
@@ -36,6 +34,10 @@ def apply_token_bitmask_inplace(
     if (logits.shape[1] + BITS_PER_BLOCK - 1) // BITS_PER_BLOCK < bitmask.shape[1]:
         raise ValueError('logits vocabulary size must cover the packed bitmask.')
 
+
+def _apply_token_bitmask_inplace_impl(logits, bitmask, indices):
+    require_ascend()
+    _validate_apply_token_bitmask_inplace(logits, bitmask, indices)
     vocab_size = min(logits.shape[1], bitmask.shape[1] * BITS_PER_BLOCK)
     if vocab_size == 0 or indices.numel() == 0:
         return
@@ -49,7 +51,23 @@ def apply_token_bitmask_inplace(
         bitmask.shape[1],
         max_block_size=max_block_size,
         num_stages=num_stages,
+        num_cores=get_num_vector_cores(),
     )
     if should_print_kernel_source():
         print(kernel.get_kernel_source())
     kernel(logits, bitmask, indices)
+
+
+@torch.library.custom_op('cann_ops_tilelang::apply_token_bitmask_inplace', mutates_args=('logits',))
+def apply_token_bitmask_inplace(
+    logits: torch.Tensor,
+    bitmask: torch.Tensor,
+    indices: torch.Tensor,
+) -> None:
+    """Mask disallowed token logits in selected rows in place."""
+    _apply_token_bitmask_inplace_impl(logits, bitmask, indices)
+
+
+@apply_token_bitmask_inplace.register_fake
+def _apply_token_bitmask_inplace_fake(logits, bitmask, indices):
+    _validate_apply_token_bitmask_inplace(logits, bitmask, indices)

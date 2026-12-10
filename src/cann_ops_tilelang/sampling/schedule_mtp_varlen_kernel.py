@@ -2,8 +2,6 @@ import tilelang
 from tilelang.ascend import language as T
 from tilelang.ascend.language import simd as S
 
-from cann_ops_tilelang.config import get_num_vector_cores
-
 
 @tilelang.jit(
     pass_configs={
@@ -115,7 +113,7 @@ def _compute_seqlens_q_by_confidence_rates_tl_ascend_fallback(nextn: int):
         tilelang.PassConfigKey.TL_DISABLE_DATA_RACE_CHECK: True,
     },
 )
-def _compute_seqlens_q_by_confidence_rates_tl_ascend(nextn: int, block_size: int):
+def _compute_seqlens_q_by_confidence_rates_tl_ascend(nextn: int, block_size: int, num_cores: int):
     """Fused cumulative-rate generation and exact rank selection.
 
     Every vector core redundantly builds the complete cumulative-rate array in
@@ -124,7 +122,6 @@ def _compute_seqlens_q_by_confidence_rates_tl_ascend(nextn: int, block_size: int
     """
     num_seqs = T.dynamic('num_seqs')
     n_prev_seq = T.dynamic('n_prev_seq')
-    num_cores = get_num_vector_cores()
     simt_threads = 1024
     vector_lanes = 64
     num_vectors = block_size // vector_lanes
