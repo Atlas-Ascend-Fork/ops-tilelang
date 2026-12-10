@@ -43,7 +43,11 @@ def _validate_state_tensors(
             raise ValueError(f'{name} must be contiguous in the feature dimension')
         if tensor.stride(1) < feature_dim or tensor.stride(0) < tensor.shape[1] * tensor.stride(1):
             raise ValueError(f'{name} must have a non-overlapping row-major layout')
-    if not isinstance(last_hit_position, int) or not 0 <= last_hit_position <= torch.iinfo(torch.int32).max:
+    if (
+        not isinstance(last_hit_position, int)
+        or isinstance(last_hit_position, bool)
+        or not 0 <= last_hit_position <= torch.iinfo(torch.int32).max
+    ):
         raise ValueError('last_hit_position must be a non-negative int32 value')
     return None
 
@@ -67,7 +71,12 @@ def _load_state_to_cache_impl(
     return None
 
 
-@torch.library.custom_op('cann_ops_tilelang::select_state_slice', mutates_args=('state_tensor',))
+# Scalar preserves bool until validation; an inferred int schema converts it to 0/1 first.
+@torch.library.custom_op(
+    'cann_ops_tilelang::select_state_slice',
+    mutates_args=('state_tensor',),
+    schema='(Tensor(a!) state_tensor, Tensor state_cache, Scalar last_hit_position) -> ()',
+)
 def select_state_slice(state_tensor: torch.Tensor, state_cache: torch.Tensor, last_hit_position: int) -> None:
     return _select_state_slice_impl(state_tensor, state_cache, last_hit_position)
 
@@ -78,7 +87,11 @@ def _select_state_slice_fake(state_tensor, state_cache, last_hit_position):
     return None
 
 
-@torch.library.custom_op('cann_ops_tilelang::load_state_to_cache', mutates_args=('state_cache',))
+@torch.library.custom_op(
+    'cann_ops_tilelang::load_state_to_cache',
+    mutates_args=('state_cache',),
+    schema='(Tensor state_tensor, Tensor(a!) state_cache, Scalar last_hit_position) -> ()',
+)
 def load_state_to_cache(state_tensor: torch.Tensor, state_cache: torch.Tensor, last_hit_position: int) -> None:
     return _load_state_to_cache_impl(state_tensor, state_cache, last_hit_position)
 

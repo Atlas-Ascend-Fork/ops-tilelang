@@ -243,8 +243,9 @@ def test_load_state_to_cache_benchmark(
 
 
 @pytest.mark.parametrize('name', ['load_state_to_cache', 'select_state_slice'])
+@pytest.mark.parametrize('last_hit_position', [0, 1, 8, torch.iinfo(torch.int32).max])
 @torch.inference_mode()
-def test_state_cache_compile(name):
+def test_state_cache_compile(name, last_hit_position):
     op = load_state_to_cache if name == 'load_state_to_cache' else select_state_slice
     ref = load_state_to_cache_ref if name == 'load_state_to_cache' else select_state_slice_ref
     compiled = torch.compile(op, backend='npugraph_ex', fullgraph=True, dynamic=False)
@@ -259,13 +260,39 @@ def test_state_cache_compile(name):
             state = state.clone().add_(7)
             cache = cache.clone().add_(11)
         expected_state, expected_cache = (state.clone(), cache.clone())
-        ref(expected_state, expected_cache, 8)
+        ref(expected_state, expected_cache, last_hit_position)
         with capture_graph_events(events):
-            result = compiled(state, cache, 8)
+            result = compiled(state, cache, last_hit_position)
         assert result is None
         assert torch.equal(state, expected_state)
         assert torch.equal(cache, expected_cache)
     assert_capture_and_replay(events)
+
+
+@pytest.mark.parametrize('name', ['load_state_to_cache', 'select_state_slice'])
+@pytest.mark.parametrize('last_hit_position', [True, False, 1.0, 1.5, -1, 2**31])
+@pytest.mark.parametrize('mode', ['eager', 'compiled', 'impl', 'fake'])
+@torch.inference_mode()
+def test_state_cache_invalid_position(name, last_hit_position, mode):
+    torch.compiler.reset()
+    try:
+        state, cache = _make_state_tensors(2, 8, 7, 5, 1, device=get_device())
+        op = getattr(state_cache_module, name)
+        if mode == 'compiled':
+            op = torch.compile(op, backend='npugraph_ex', fullgraph=True, dynamic=False)
+            # Reuse a graph captured with the corresponding integer before rejecting bool.
+            valid_position = int(last_hit_position) if isinstance(last_hit_position, bool) else 0
+            assert op(state, cache, valid_position) is None
+        elif mode in ('impl', 'fake'):
+            op = getattr(state_cache_module, f'_{name}_{mode}')
+        before_state, before_cache = state.clone(), cache.clone()
+        error = RuntimeError if mode == 'compiled' else ValueError
+        with pytest.raises(error, match='last_hit_position'):
+            op(state, cache, last_hit_position)
+        assert torch.equal(state, before_state)
+        assert torch.equal(cache, before_cache)
+    finally:
+        torch.compiler.reset()
 
 
 @pytest.mark.parametrize('op', [load_state_to_cache, select_state_slice])
