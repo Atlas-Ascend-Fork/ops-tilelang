@@ -32,10 +32,10 @@ from cann_ops_tilelang.tensor.gather_input_ids_zos import (
     _gather_input_ids_zos_fake,
     _gather_input_ids_zos_impl,
     gather_input_ids_zos,
-    gather_input_ids_zos_ref,
 )
 from tests.tensor import gather_graph_utils as graph
 from tests.tensor.gather_graph_utils import reset_compile_cache as reset_compile_cache
+from tests.tensor.gather_input_ids_zos_ref import gather_input_ids_zos_ref
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -43,7 +43,7 @@ pytestmark = [pytest.mark.npu, pytest.mark.usefixtures('reset_compile_cache')]
 
 
 @pytest.mark.parametrize('old_ratio', [0.0, 0.5, 1.0])
-@pytest.mark.parametrize('nextn', [1, 7])
+@pytest.mark.parametrize('nextn', [0, 1, 7])
 def test_gather_input_ids_zos(nextn: int, old_ratio: float) -> None:
     n_seq = 128
     max_seqlen_q = 1 + nextn
@@ -112,13 +112,7 @@ def _make_compile_inputs(
     output = torch.full((total_q + padding,), -99 - offset, dtype=torch.int32)
     inputs = (fresh, sampled, predicted, remap, seqlens, cumulative, output)
     expected = output.clone()
-    if max_seqlen_q == 1:
-        # The existing reference indexes an empty predicted-token dimension
-        # for nextn=0. This boundary has a direct independent oracle.
-        values = torch.where(remap >= 0, sampled[remap.clamp(min=0).long()], fresh[:, 0])
-        expected[:total_q] = values[seqlens.bool()]
-    else:
-        gather_input_ids_zos_ref(*inputs[:-1], expected, max_seqlen_q=max_seqlen_q)
+    gather_input_ids_zos_ref(*inputs[:-1], expected, max_seqlen_q=max_seqlen_q)
     device = get_device()
     return tuple(tensor.to(device) for tensor in inputs), expected.to(device)
 
@@ -136,8 +130,9 @@ def test_gather_input_ids_zos_compile(max_seqlen_q: int, mode: str) -> None:
         graph.assert_inplace_call(compiled, inputs, expected, max_seqlen_q=max_seqlen_q)
 
 
+@pytest.mark.parametrize('max_seqlen_q', [1, 8])
 @torch.inference_mode()
-def test_gather_input_ids_zos_graph_replay(caplog: pytest.LogCaptureFixture) -> None:
+def test_gather_input_ids_zos_graph_replay(max_seqlen_q: int, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO, logger=__name__)
 
     def model(fresh, sampled, predicted, remap, seqlens, cumulative, output):
@@ -149,11 +144,11 @@ def test_gather_input_ids_zos_graph_replay(caplog: pytest.LogCaptureFixture) -> 
             seqlens,
             cumulative,
             output,
-            max_seqlen_q=8,
+            max_seqlen_q=max_seqlen_q,
         )
         return output + 1
 
-    inputs, expected = _make_compile_inputs(8, 'mixed')
+    inputs, expected = _make_compile_inputs(max_seqlen_q, 'mixed')
     compiled = torch.compile(model, backend='npugraph_ex', fullgraph=True, dynamic=False)
     events_by_call = graph.profile_inplace_replay(compiled, inputs, expected)
     _LOGGER.info('gather_input_ids_zos ACL Graph events by call: %s', events_by_call)
@@ -192,6 +187,42 @@ def test_gather_input_ids_zos_empty_compile(n_seq: int, zero_queries: bool) -> N
     for implementation in (gather_input_ids_zos, compiled):
         assert implementation(*inputs, max_seqlen_q=8) is None
         assert torch.equal(inputs[-1], expected)
+
+
+@pytest.mark.parametrize(
+    ('max_seqlen_q', 'prev_n_seq', 'remaps', 'lengths', 'expected_values'),
+    [
+        pytest.param(1, 2, [-1, 0, 1], [1, 1, 1], [10, 100, 101], id='decode_mixed'),
+        pytest.param(1, 1, [0], [1], [100], id='decode_single_old'),
+        pytest.param(4, 0, [-1, -1], [4, 2], [10, 11, 12, 13, 14, 15], id='no_previous'),
+        pytest.param(1, 0, [-1, -1], [1, 1], [10, 11], id='decode_no_previous'),
+        pytest.param(4, 2, [], [], [], id='empty_batch'),
+        pytest.param(1, 2, [], [], [], id='empty_decode'),
+        pytest.param(4, 0, [], [], [], id='empty_no_previous'),
+        pytest.param(1, 0, [], [], [], id='empty_decode_no_previous'),
+        pytest.param(4, 0, [-1, -1], [0, 0], [], id='zero_queries_no_previous'),
+        pytest.param(4, 2, [0, -1, 1], [1, 2, 4], [100, 14, 15, 101, 203, 204, 205], id='mixed_partial'),
+    ],
+)
+@torch.inference_mode()
+def test_gather_input_ids_zos_boundaries(max_seqlen_q, prev_n_seq, remaps, lengths, expected_values) -> None:
+    device = get_device()
+    n_seq = len(remaps)
+    nextn = max_seqlen_q - 1
+    fresh = torch.arange(n_seq * max_seqlen_q, dtype=torch.int32, device=device).reshape(n_seq, max_seqlen_q) + 10
+    sampled = torch.arange(prev_n_seq, dtype=torch.int32, device=device) + 100
+    predicted = torch.arange(prev_n_seq * nextn, dtype=torch.int32, device=device).reshape(prev_n_seq, nextn) + 200
+    remap = torch.tensor(remaps, dtype=torch.int32, device=device)
+    seqlens = torch.tensor(lengths, dtype=torch.int32, device=device)
+    cumulative = seqlens.cumsum(0, dtype=torch.int32)
+    output = torch.full((len(expected_values) + 3,), -99, dtype=torch.int32, device=device)
+    expected = torch.tensor([*expected_values, -99, -99, -99], dtype=torch.int32, device=device)
+    inputs = (fresh, sampled, predicted, remap, seqlens, cumulative, output)
+    graph.assert_inplace_call(gather_input_ids_zos_ref, inputs, expected, max_seqlen_q=max_seqlen_q)
+    compiled = torch.compile(gather_input_ids_zos, backend='npugraph_ex', fullgraph=True, dynamic=False)
+    for implementation in (gather_input_ids_zos, compiled, compiled):
+        output.fill_(-99)
+        graph.assert_inplace_call(implementation, inputs, expected, max_seqlen_q=max_seqlen_q)
 
 
 @pytest.mark.parametrize(
