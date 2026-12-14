@@ -114,13 +114,17 @@ def set_num_ai_cores(num_ai_cores: int) -> None:
 
     global _num_ai_cores_override
     previous = _num_ai_cores_override
-    _num_ai_cores_override = None
-    get_num_ai_cores.cache_clear()
-    detected = get_num_ai_cores()
-    if not 0 < num_ai_cores <= detected:
+    try:
+        _num_ai_cores_override = None
+        get_num_ai_cores.cache_clear()
+        detected = get_num_ai_cores()
+        if not 0 < num_ai_cores <= detected:
+            raise ValueError(f'num_ai_cores must be in [1, {detected}], got {num_ai_cores}.')
+    except Exception:
         _num_ai_cores_override = previous
         get_num_ai_cores.cache_clear()
-        raise ValueError(f'num_ai_cores must be in [1, {detected}], got {num_ai_cores}.')
+        get_num_vector_cores.cache_clear()
+        raise
     _num_ai_cores_override = num_ai_cores
     get_num_ai_cores.cache_clear()
     get_num_vector_cores.cache_clear()
