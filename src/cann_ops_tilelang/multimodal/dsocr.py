@@ -58,6 +58,8 @@ def _attn_rel_h_rel_w_impl(
 
     batch, sequence, heads, dim = _validate_attn_rel_h_rel_w_inputs(q, k, v, rel_h, rel_w)
     require_ascend()
+    if batch == 0 or sequence == 0 or heads == 0:
+        return torch.empty_like(q)
     query_blocks = (sequence + 127) // 128
     num_tasks = batch * heads * query_blocks
     num_cores = min(get_num_ai_cores(), num_tasks)
