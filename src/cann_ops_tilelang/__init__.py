@@ -82,6 +82,7 @@ __all__ = [
     'load_state_to_cache',
     'log_softmax',
     'log_softmax_inplace',
+    'logprob_compute_forward',
     'norm_fn',
     'prepare_for_mirror_cp',
     'prepare_image_attn_pos_id',
@@ -134,7 +135,7 @@ from .engram import (
     engram_sinkhorn_momentum_update,
     engram_sinkhorn_step,
 )
-from .loss import cross_entropy_forward
+from .loss import cross_entropy_forward, logprob_compute_forward
 from .mhc import (
     expand_to_mhc_backward,
     expand_to_mhc_forward,
