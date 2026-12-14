@@ -127,6 +127,10 @@ OPS_TILELANG_CI_TASK=all ./scripts/run_ci.sh
 
 NPU 正确性测试默认每卡 2 个 worker，大/未知显存测试默认每卡 1 个 worker。可通过 `TILELANG_TEST_WORKERS_PER_NPU` 和 `TILELANG_TEST_WORKERS_PER_NPU_LARGE` 调整。
 
+## 架构说明
+
+ops-tilelang仓的架构设计层次、模块组成、各个模块的职责、边界以及约束，见[docs/architecture.md](docs/architecture.md)。
+
 ## 新增算子
 
 请阅读 [docs/adding_an_operator.md](docs/adding_an_operator.md)。新增算子至少需要：

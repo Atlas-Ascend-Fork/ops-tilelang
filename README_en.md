@@ -127,6 +127,10 @@ OPS_TILELANG_CI_TASK=all ./scripts/run_ci.sh
 
 NPU correctness tests use two workers per device by default, while tests with large or unknown memory requirements use one worker per device by default. Adjust these values with `TILELANG_TEST_WORKERS_PER_NPU` and `TILELANG_TEST_WORKERS_PER_NPU_LARGE`.
 
+## Architecture
+
+The architecture design layers, module composition, and each module's responsibilities, boundaries, and constraints of the ops-tilelang repository are described in [docs/architecture.md](docs/architecture.md).
+
 ## Adding an Operator
 
 See [docs/adding_an_operator.md](docs/adding_an_operator.md). A new operator must include at least:
