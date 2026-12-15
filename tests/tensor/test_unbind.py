@@ -13,8 +13,8 @@ from cann_ops_tilelang.config import (
     reset_runtime_config,
     set_num_ai_cores,
 )
-from cann_ops_tilelang.tensor import unbind_kernel
 from cann_ops_tilelang.tensor.unbind import unbind
+from cann_ops_tilelang.tensor.unbind_kernel import _unbind_tl_ascend, _unbind_tl_ascend_small
 
 pytestmark = pytest.mark.npu
 
@@ -308,13 +308,16 @@ def test_unbind_transposed_compile_composition(consumer) -> None:
 
 
 @pytest.mark.parametrize(
-    'kernel_name,shape', [('_unbind_tl_ascend_small', (64, 1024)), ('_unbind_tl_ascend', (5, 256))]
+    'factory,shape',
+    [
+        pytest.param(_unbind_tl_ascend_small, (64, 1024), id='_unbind_tl_ascend_small-shape0'),
+        pytest.param(_unbind_tl_ascend, (5, 256), id='_unbind_tl_ascend-shape1'),
+    ],
 )
 @torch.inference_mode()
-def test_unbind_compile_core_configuration(kernel_name, shape, monkeypatch) -> None:
+def test_unbind_compile_core_configuration(factory, shape, monkeypatch) -> None:
     x = torch.randn(shape, device='npu')
     run = _compiled(unbind)
-    factory = getattr(unbind_kernel, kernel_name)
     assert_core_config_recompiles(lambda: run(x), factory, monkeypatch)
 
 
@@ -322,8 +325,7 @@ def test_unbind_compile_core_configuration(kernel_name, shape, monkeypatch) -> N
 def test_unbind_env_core_configuration(monkeypatch) -> None:
     x = torch.randn((5, 256), device='npu')
     run = _compiled(unbind)
-    factory = getattr(unbind_kernel, '_unbind_tl_ascend')  # noqa: B009
-    seen = record_tir_cores(factory, monkeypatch)
+    seen = record_tir_cores(_unbind_tl_ascend, monkeypatch)
     default = get_num_vector_cores()
     try:
         _events(lambda: run(x))

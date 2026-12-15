@@ -139,6 +139,7 @@ def safe_registration_annotations(
     node: ast.FunctionDef | ast.AsyncFunctionDef,
     external_bindings: Mapping[str, str],
     shadowed_names: Set[str],
+    record_types: Set[str] = frozenset(),
 ) -> bool:
     """Accept standard type syntax, including recursively quoted annotations.
 
@@ -152,6 +153,8 @@ def safe_registration_annotations(
         return False
     annotations = [arg.annotation for arg in ast.walk(node.args) if isinstance(arg, ast.arg)]
     return all(
-        annotation is None or safe_type_expression(annotation, external_bindings, shadowed_names)
+        annotation is None
+        or (isinstance(annotation, ast.Name) and annotation.id in record_types)
+        or safe_type_expression(annotation, external_bindings, shadowed_names)
         for annotation in [*annotations, node.returns]
     )

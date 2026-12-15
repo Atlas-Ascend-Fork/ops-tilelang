@@ -6,13 +6,14 @@
 # Override the backend list with UT_TARGETS, e.g. UT_TARGETS="auto" or
 # UT_TARGETS="pto".
 #
-# Incremental mode (default when pr_filelist.txt exists): statically discover
+# PR CI compares the checked-out commit with its verified Git base. Local runs
+# may supply a pr_filelist.txt instead. Incremental mode statically discovers
 # tests affected by changed Python modules, including transitive imports.
 # Shared-file changes, non-additive __init__.py changes, or uncertainty in
 # production code run the complete L0 scope. Additive exports in __init__.py
 # stay incremental only when import order and initialization are verified safe.
-# Comparison uses BASE_REF, the first parent of the verified CI_MERGE_SHA,
-# or the target-branch merge base.
+# PR CI uses the first parent of the verified CI_MERGE_SHA and falls back to
+# full L0 if unavailable. Local manifests can use BASE_REF or a target merge base.
 # Internal imports in module-level control flow or class scopes also require full
 # L0, including in test files because collection can initialize shared state.
 # Other file-local uncertainty in ordinary tests includes its downstream tests,
@@ -63,20 +64,22 @@ echo "Running regular pytest cases on NPU ${ASCEND_RT_VISIBLE_DEVICES} with ${PY
 
 if (( $# > 0 )); then
     pytest_targets=("$@")
-elif [[ -f "${PR_FILELIST}" ]]; then
+elif [[ "${CI_SELECT_FROM_GIT:-0}" == 1 || -f "${PR_FILELIST}" ]]; then
     # Check selector behavior; graph uncertainty in this checkout is handled by
     # the selector below through conservative inclusion or a full L0 fallback.
     python -m unittest discover -s "${ROOT_DIR}/.gitcode/scripts/tests"
-    base_ref="$(python "${ROOT_DIR}/.gitcode/scripts/select_base_ref.py" \
-        --root "${ROOT_DIR}" \
-        --base-ref="${BASE_REF:-}" \
-        --merge-sha="${CI_MERGE_SHA:-}" \
-        --target-branch="${TARGET_BRANCH:-}")"
+    base_args=(--merge-sha="${CI_MERGE_SHA:-}")
+    if [[ "${CI_SELECT_FROM_GIT:-0}" != 1 ]]; then
+        base_args+=(--base-ref="${BASE_REF:-}" --target-branch="${TARGET_BRANCH:-}")
+    fi
+    base_ref="$(python "${ROOT_DIR}/.gitcode/scripts/select_base_ref.py" --root "${ROOT_DIR}" "${base_args[@]}")"
     selector_args=(
         --root "${ROOT_DIR}"
-        --changed-files "${PR_FILELIST}"
         --full-test-triggers "${FULL_TEST_TRIGGER_CONFIG}"
     )
+    if [[ "${CI_SELECT_FROM_GIT:-0}" != 1 ]]; then
+        selector_args+=(--changed-files "${PR_FILELIST}")
+    fi
     if [[ -n "${base_ref}" ]]; then
         selector_args+=("--base-ref=${base_ref}")
     fi

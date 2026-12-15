@@ -28,13 +28,14 @@ from __future__ import annotations
 import argparse
 import ast
 import importlib.util
+import json
 import logging
 import re
 import shutil
 import subprocess
 import sys
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 
@@ -56,6 +57,7 @@ safe_registration_annotations = _annotation_helpers.safe_registration_annotation
 safe_type_expression = _annotation_helpers.safe_type_expression
 
 LOGGER = logging.getLogger(__name__)
+_LOGGER_REGISTRY_NAMES = frozenset({'setLoggerClass', '_loggerClass', 'loggerClass', 'loggerDict'})
 
 
 @dataclass(frozen=True)
@@ -74,7 +76,7 @@ class Reference:
 @dataclass(frozen=True)
 class DeclarativeInit:
     exports: dict[str, Reference]
-    exported_all: frozenset[str] | None
+    exported_all: tuple[str, ...] | None
     execution_order: tuple[str | tuple[str, Reference], ...] = ()
 
 
@@ -161,6 +163,43 @@ def _import_time_imports(tree: ast.Module) -> list[ast.Import | ast.ImportFrom]:
     return found
 
 
+def _runtime_body(tree: ast.Module) -> list[ast.stmt]:
+    """Omit type-only imports when a preceding import proves the guard false."""
+    bindings = {}
+    body = []
+    for node in tree.body:
+        if isinstance(node, ast.If) and _resolve_dotted_external(node.test, bindings) == 'typing.TYPE_CHECKING':
+            body.extend(node.orelse)
+        else:
+            body.append(node)
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                if alias.name == '*':
+                    bindings.clear()
+                    break
+                name = alias.asname or alias.name.split('.')[0]
+                if isinstance(node, ast.ImportFrom):
+                    bindings[name] = '.' * node.level + (node.module or '') + '.' + alias.name
+                else:
+                    bindings[name] = alias.name if alias.asname else name
+        else:
+            # Arbitrary executable statements may rebind an imported name.
+            bindings.clear()
+    return body
+
+
+def _uses_logger_registry(node: ast.AST) -> bool:
+    if isinstance(node, ast.Attribute):
+        if node.attr == 'getLogger':
+            return not isinstance(node.ctx, ast.Load)
+        return node.attr in _LOGGER_REGISTRY_NAMES
+    if isinstance(node, ast.alias):
+        return node.name in _LOGGER_REGISTRY_NAMES
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value == 'getLogger' or node.value in _LOGGER_REGISTRY_NAMES
+    return False
+
+
 class DependencyGraph:
     """Track file dependencies, resolving package exports to their definitions.
 
@@ -177,6 +216,8 @@ class DependencyGraph:
         self.exports: dict[str, dict[str, Reference]] = defaultdict(dict)
         self.reexports_package: set[str] = set()
         self.edges: dict[str, set[str]] = defaultdict(set)
+        self.export_list_readers: dict[str, set[str]] = defaultdict(set)
+        self.custom_logging = False
         self.global_problems: list[str] = []
         self.uncertain_files: dict[str, list[str]] = defaultdict(list)
         for directory in ('src/cann_ops_tilelang', 'tests'):
@@ -195,7 +236,10 @@ class DependencyGraph:
                 for length in range(1, len(parts) + int(is_package)):
                     self.packages.add('.'.join(parts[:length]))
                 try:
-                    self.trees[module] = ast.parse(file.read_text(encoding='utf-8-sig'), filename=path)
+                    tree = ast.parse(file.read_text(encoding='utf-8-sig'), filename=path)
+                    if not is_package:
+                        tree.body = _runtime_body(tree)
+                    self.trees[module] = tree
                 except (OSError, UnicodeError, SyntaxError) as error:
                     self.global_problems.append(f'cannot parse {path}: {error}')
         # Build all export tables before resolving any import chain.
@@ -311,6 +355,10 @@ class DependencyGraph:
             return set(), None, True  # A namespace, not a dependency on every exported symbol.
         if names[0] == '*':
             raise ValueError(f'star import from internal package: {module}')
+        if names[0] == '__all__' and module in self.trees:
+            init = _parse_declarative_init(module, self.trees[module])
+            if init is not None and init.exported_all is not None:
+                return {self.modules[module]}, None, False
         exported = self.exports.get(module, {}).get(names[0])
         child = module + '.' + names[0]
         if exported and exported != Reference(module, (names[0],)):
@@ -325,6 +373,8 @@ class DependencyGraph:
         loader_names = {'__import__'}
         importlib_names = {'importlib'}
         nodes = list(ast.walk(tree))
+        # Creating a named logger can execute a custom factory or change an observed registry.
+        self.custom_logging = self.custom_logging or any(_uses_logger_registry(node) for node in nodes)
         parents = {child: parent for parent in nodes for child in ast.iter_child_nodes(parent)}
         for node in _file_spec_references(nodes, parents):
             self._record_uncertain(path, f'{path}:{getattr(node, "lineno", 0)}: dynamic Python file-spec import')
@@ -332,7 +382,12 @@ class DependencyGraph:
         def depend_targets(reference: Reference, node: ast.AST) -> tuple[set[str], str | None, bool]:
             try:
                 dependencies, target_module, is_namespace = self._resolve_targets(reference)
-                self.edges[path].update(dependencies)
+                for dependency in dependencies:
+                    if dependency.endswith('/__init__.py'):
+                        # A literal __all__ depends on the export list, not the bodies of all exported operators.
+                        self.export_list_readers[dependency].add(path)
+                    else:
+                        self.edges[path].add(dependency)
                 return dependencies, target_module, is_namespace
             except ValueError as error:
                 self.global_problems.append(f'{path}:{getattr(node, "lineno", 0)}: {error}')
@@ -546,7 +601,7 @@ def _resolve_package_import_base(package: str, node: ast.ImportFrom) -> str | No
     return '.'.join(prefix + ([node.module] if node.module else []))
 
 
-def _parse_all_assignment(node: ast.Assign) -> frozenset[str] | None:
+def _parse_all_assignment(node: ast.Assign) -> tuple[str, ...] | None:
     if len(node.targets) != 1:
         return None
     target = node.targets[0]
@@ -559,7 +614,7 @@ def _parse_all_assignment(node: ast.Assign) -> frozenset[str] | None:
         if not isinstance(element, ast.Constant) or not isinstance(element.value, str):
             return None
         names.append(element.value)
-    return frozenset(names)
+    return tuple(names)
 
 
 def _parse_declarative_import_stmt(node: ast.Import) -> list[tuple[str, Reference]] | None:
@@ -601,7 +656,7 @@ def _is_docstring_node(node: ast.AST) -> bool:
 
 def _parse_declarative_init(package: str, tree: ast.Module) -> DeclarativeInit | None:
     exports: dict[str, Reference] = {}
-    exported_all: frozenset[str] | None = None
+    exported_all: tuple[str, ...] | None = None
     execution_order: list[str | tuple[str, Reference]] = []
     for index, node in enumerate(tree.body):
         if index == 0 and _is_docstring_node(node):
@@ -765,11 +820,11 @@ _SAFE_DTYPE_NAMES = frozenset(
 
 def _validate_all_changes(path: str, old_init: DeclarativeInit, new_init: DeclarativeInit) -> frozenset[str] | str:
     if old_init.exported_all is not None:
-        if new_init.exported_all is None or not old_init.exported_all.issubset(new_init.exported_all):
+        if new_init.exported_all is None or not set(old_init.exported_all).issubset(new_init.exported_all):
             return f'{path}: package __all__ entries changed or removed'
     elif new_init.exported_all is not None and not set(old_init.exports).issubset(new_init.exported_all):
         return f'{path}: package __all__ omits existing exports'
-    added_all = (new_init.exported_all or frozenset()) - (old_init.exported_all or frozenset())
+    added_all = frozenset(new_init.exported_all or ()) - frozenset(old_init.exported_all or ())
     if not added_all.issubset(new_init.exports):
         return f'{path}: package __all__ references unknown export'
     return added_all
@@ -1126,6 +1181,7 @@ class _BodyContext:
     local_custom_ops: set[str]
     local_op_ids: set[str]
     local_classes: set[str]
+    record_types: set[str] = field(default_factory=set)
 
     def fork(self) -> _BodyContext:
         return _BodyContext(
@@ -1136,6 +1192,7 @@ class _BodyContext:
             self.local_custom_ops.copy(),
             self.local_op_ids.copy(),
             self.local_classes.copy(),
+            self.record_types.copy(),
         )
 
     def bind_local(self, name: str, *, tainted: bool = False) -> None:
@@ -1143,6 +1200,7 @@ class _BodyContext:
         self.shadowed.add(name)
         self.local_custom_ops.discard(name)
         self.local_classes.discard(name)
+        self.record_types.discard(name)
         if tainted:
             self.internal.add(name)
         else:
@@ -1185,7 +1243,7 @@ def _requires_registration_metadata(node: ast.FunctionDef | ast.AsyncFunctionDef
 
 
 def _inert_registration_metadata(node: ast.FunctionDef | ast.AsyncFunctionDef, ctx: _BodyContext) -> bool:
-    if not safe_registration_annotations(node, ctx.ext, ctx.shadowed):
+    if not safe_registration_annotations(node, ctx.ext, ctx.shadowed, ctx.record_types):
         return False
     # Schema inference may stringify defaults and invoke object protocols.
     defaults = [*node.args.defaults, *node.args.kw_defaults]
@@ -1273,24 +1331,6 @@ class _InitializerSafety:
             return True
         return _resolve_dotted_external(base, ctx.ext) in _SAFE_CLASS_BASES
 
-    @staticmethod
-    def _check_assign_stmt(node: ast.AST, ctx: _BodyContext) -> bool:
-        targets = _assignment_targets(node)
-        if targets is None:
-            return False
-        if not _inert_assignment_annotation(node, ctx):
-            return False
-        if not _inert_value(node.value, ctx.ext, ctx.internal, ctx.shadowed):
-            return False
-        # A bare annotation updates __annotations__, not the value binding.
-        # Keep any previous imported object and its protocol restrictions.
-        if isinstance(node, ast.AnnAssign) and node.value is None:
-            return True
-        tainted = _node_references_internal(node.value, ctx.internal)
-        for target in targets:
-            ctx.bind_local(target.id, tainted=tainted)
-        return True
-
     def check(self, package: str, old: DeclarativeInit, new: DeclarativeInit) -> str | None:
         if package in self.verified_packages:
             return None
@@ -1312,6 +1352,34 @@ class _InitializerSafety:
         # that proof only after the entire containing initialization succeeds.
         self.verified_packages.update(self.pending_verified_packages)
         return None
+
+    def _check_assign_stmt(self, node: ast.AST, ctx: _BodyContext) -> bool:
+        targets = _assignment_targets(node)
+        if targets is None:
+            return False
+        if not _inert_assignment_annotation(node, ctx):
+            return False
+        value = node.value
+        module_logger = (
+            not self.graph.custom_logging
+            and isinstance(value, ast.Call)
+            and _resolve_dotted_external(value.func, ctx.ext) == 'logging.getLogger'
+            and len(value.args) == 1
+            and isinstance(value.args[0], ast.Name)
+            and value.args[0].id == '__name__'
+            and '__name__' not in ctx.shadowed
+            and not value.keywords
+        )
+        if not module_logger and not _inert_value(value, ctx.ext, ctx.internal, ctx.shadowed):
+            return False
+        # A bare annotation updates __annotations__, not the value binding.
+        # Keep any previous imported object and its protocol restrictions.
+        if isinstance(node, ast.AnnAssign) and node.value is None:
+            return True
+        tainted = _node_references_internal(node.value, ctx.internal)
+        for target in targets:
+            ctx.bind_local(target.id, tainted=tainted)
+        return True
 
     def _base_source(self, module: str) -> str | None:
         if module in self.base_sources:
@@ -1720,8 +1788,21 @@ class _InitializerSafety:
         class_ctx = ctx.fork()
         if not all(self._check_class_body_stmt(stmt, class_ctx) for stmt in node.body):
             return False
+        plain_record = (
+            len(node.bases) == 1
+            and _resolve_dotted_external(node.bases[0], ctx.ext) == 'typing.NamedTuple'
+            and not node.decorator_list
+            and all(
+                _is_docstring_node(s)
+                or isinstance(s, ast.AnnAssign)
+                and safe_type_expression(s.annotation, ctx.ext, ctx.shadowed)
+                for s in node.body
+            )
+        )
         ctx.bind_local(node.name)
         ctx.local_classes.add(node.name)
+        if plain_record:
+            ctx.record_types.add(node.name)
         return True
 
     def _check_statement(self, node: ast.AST, ctx: _BodyContext) -> bool:
@@ -1807,6 +1888,13 @@ def _init_affected_tests_or_full_reason(
         return f'{path}: {unsafe}'
     affected: set[str] = set()
     reasons: list[str] = []
+    if old_init.exported_all != new_init.exported_all:
+        for reader in sorted(graph.export_list_readers[path]):
+            result = _affected_tests_or_full_reason(graph, reader)
+            if isinstance(result, str):
+                return result
+            affected.update(result)
+            reasons.append(f'{path} (__all__) -> {", ".join(sorted(result))}')
     for name in names_to_check:
         result = _init_export_tests_or_full_reason(
             root, graph, path, base_ref, name, new_init.exports[name], name not in old_init.exports
@@ -1818,8 +1906,35 @@ def _init_affected_tests_or_full_reason(
     return affected, reasons
 
 
+def _valid_mem_shard(root: Path, path: str, owner: str, base_ref: str | None) -> bool:
+    # The plugin merges records by node ID across all shards. Check removed
+    # records too before attributing a change to the file named by the shard.
+    contents = []
+    if base_ref:
+        existed = _git_object_exists(root, base_ref, path)
+        if existed is None:
+            return False
+        if existed:
+            old = _git_run(root, 'show', f'{base_ref}:{path}')
+            if old is None or old.returncode:
+                return False
+            contents.append(old.stdout)
+    try:
+        if (root / path).is_file():
+            contents.append((root / path).read_text(encoding='utf-8-sig'))
+        for source in contents:
+            data = json.loads(source)
+            if not isinstance(data, dict) or any(
+                key.removeprefix('tests/').partition('::')[0] != owner.removeprefix('tests/') for key in data
+            ):
+                return False
+    except (OSError, ValueError):
+        return False
+    return bool(contents)
+
+
 def _classify_changed_paths(
-    root: Path, paths: list[str], full_patterns: list[str]
+    root: Path, paths: list[str], full_patterns: list[str], base_ref: str | None
 ) -> tuple[list[str], list[str]] | str:
     code, init_files = [], []
     for path in paths:
@@ -1828,8 +1943,19 @@ def _classify_changed_paths(
                 return f'{path}: full-test rule {pattern}'
         # Keep CI-only adjustments available without forcing operator tests.
         # Explicit full-test rules above still take precedence.
-        if _document(path) or path.startswith('.gitcode/'):
+        if _document(path) or path == 'OAT.xml' or path.startswith('.gitcode/'):
             continue
+        shard = PurePosixPath(path)
+        if path.startswith('tests/') and (shard.parent.name, shard.suffix) in {
+            ('npu_mem_profiles', '.json'),
+            ('benchmark', '.jsonl'),
+        }:
+            owner = (shard.parent.parent / shard.with_suffix('.py').name).as_posix()
+            if _test_file(owner) and (root / owner).is_file():
+                if shard.parent.name == 'npu_mem_profiles' and not _valid_mem_shard(root, path, owner, base_ref):
+                    return f'{path}: cannot verify NPU memory profile ownership'
+                code.append(owner)
+                continue
         if not path.endswith('.py') or not path.startswith(('src/cann_ops_tilelang/', 'tests/')):
             return f'{path}: unclassified non-document change'
         if not (root / path).is_file():
@@ -1838,7 +1964,7 @@ def _classify_changed_paths(
             init_files.append(path)
         else:
             code.append(path)
-    return code, init_files
+    return sorted(set(code)), init_files
 
 
 def _collect_incremental_targets(
@@ -1888,7 +2014,7 @@ def select_tests(
     def full(reason: str) -> Selection:
         return Selection('full', ('tests',), (reason,))
 
-    classified = _classify_changed_paths(root, paths, full_patterns)
+    classified = _classify_changed_paths(root, paths, full_patterns, base_ref)
     if isinstance(classified, str):
         return full(classified)
     code, init_files = classified
@@ -1907,20 +2033,29 @@ def select_tests(
     return Selection('incremental', tuple(sorted(targets)), tuple(reasons))
 
 
+def _select_git_diff(root: Path, patterns: list[str], base_ref: str | None) -> Selection:
+    diff = None
+    if base_ref and _git_commit_exists(root, base_ref):
+        diff = _git_run(root, 'diff', '--name-only', '--no-renames', '-z', base_ref, 'HEAD', '--')
+    if diff is None or diff.returncode:
+        return Selection('full', ('tests',), ('cannot verify PR changed paths against a Git base',))
+    if not diff.stdout:
+        return Selection('skip', (), ('empty Git diff against PR base',))
+    paths = diff.stdout.removesuffix('\0').split('\0')
+    if any(p != p.strip() or any(c in p for c in '\r\n\\:') for p in paths):
+        return Selection('full', ('tests',), ('PR contains a non-standard file name',))
+    return select_tests(root, paths, patterns, base_ref)
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format='%(message)s', stream=sys.stderr)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
-    parser.add_argument('--changed-files', type=Path, required=True)
+    parser.add_argument('--changed-files', type=Path, help='Local manifest. CI compares the checked-out merge.')
     parser.add_argument('--full-test-triggers', type=Path, required=True)
     parser.add_argument('--base-ref', default=None)
     arguments = parser.parse_args()
     try:
-        changed = [
-            line.strip()
-            for line in arguments.changed_files.read_text(encoding='utf-8-sig').splitlines()
-            if line.strip()
-        ]
         patterns = [
             line.strip()
             for line in arguments.full_test_triggers.read_text(encoding='utf-8-sig').splitlines()
@@ -1928,7 +2063,11 @@ def main() -> int:
         ]
         if not patterns or any(len(pattern.split()) != 1 for pattern in patterns):
             raise ValueError('full-test trigger config must contain one nonempty pattern per rule')
-        result = select_tests(arguments.root, changed, patterns, base_ref=arguments.base_ref)
+        if arguments.changed_files is not None:
+            changed = arguments.changed_files.read_text(encoding='utf-8-sig').splitlines()
+            result = select_tests(arguments.root, [p for p in changed if p.strip()], patterns, arguments.base_ref)
+        else:
+            result = _select_git_diff(arguments.root, patterns, arguments.base_ref)
     except (OSError, ValueError) as error:
         LOGGER.error('test selection failed: %s', error)
         return 2

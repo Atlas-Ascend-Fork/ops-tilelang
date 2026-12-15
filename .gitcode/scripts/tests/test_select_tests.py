@@ -70,7 +70,7 @@ class SelectTestsTests(unittest.TestCase):
         path.write_text(content, encoding='utf-8')
         return path
 
-    def invoke(self, changed, *, extra_args=()):
+    def invoke(self, changed, *, extra_args=(), from_git=False):
         if changed is not None:
             self.changed_file.write_text('\n'.join(changed) + '\n', encoding='utf-8')
         return subprocess.run(
@@ -79,8 +79,7 @@ class SelectTestsTests(unittest.TestCase):
                 str(SELECTOR),
                 '--root',
                 str(self.root),
-                '--changed-files',
-                str(self.changed_file),
+                *([] if from_git else ['--changed-files', str(self.changed_file)]),
                 '--full-test-triggers',
                 str(self.trigger_file),
                 *extra_args,
@@ -227,6 +226,93 @@ class SelectTestsTests(unittest.TestCase):
 
     def test_direct_test_change_runs_itself(self):
         self.assert_selection(['tests/test_foo.py'], 'incremental', ['tests/test_foo.py'])
+
+    def test_operator_shards_select_the_owner_and_full_rules_take_priority(self):
+        test = 'tests/group/test_operator.py'
+        mem = 'tests/group/npu_mem_profiles/test_operator.json'
+        perf = 'tests/group/benchmark/test_operator.jsonl'
+        self.write(test, 'def test_op(): pass\n')
+        self.write(mem, '{"group/test_operator.py::test_op": {"peak_npu_mb": 2}}')
+        self.write(perf, '{}\n')
+        self.assert_selection([mem, perf, 'OAT.xml', test], 'incremental', [test])
+        self.assert_selection(['tests/group/benchmark/test_unknown.jsonl'], 'full', ['tests'])
+        self.assert_selection([mem, 'tests/conftest.py'], 'full', ['tests'])
+        self.write(mem, '{"group/test_other.py::test_op": {}}')
+        self.assert_selection([mem], 'full', ['tests'])
+        self.init_git_base()
+        self.write(mem, '{}')
+        self.assert_selection([mem], 'full', ['tests'], base_ref='HEAD')
+
+    def test_static_kernel_parameters_track_dependencies_and_dynamic_names_remain_conservative(self):
+        reader = 'tests/test_dynamic_attr.py'
+        self.write(reader, 'import cann_ops_tilelang.ops.foo as mod\nCASES = [mod.foo]\n')
+        self.assert_selection(['src/cann_ops_tilelang/ops/foo_kernel.py'], 'incremental', ['tests/test_foo.py', reader])
+        self.assert_selection(['tests/test_bar.py'], 'incremental', ['tests/test_bar.py'])
+        self.write(reader, 'import cann_ops_tilelang.ops.foo as mod\ndef lookup(key): return getattr(mod, key)\n')
+        self.assert_selection(['tests/test_bar.py'], 'incremental', ['tests/test_bar.py', reader])
+
+    def test_type_checking_imports_are_not_runtime_dependencies(self):
+        test = 'tests/test_guard.py'
+        self.write(
+            'src/cann_ops_tilelang/ops/bar.py',
+            'from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import cann_ops_tilelang.missing\n'
+            'def bar(): return 2\n',
+        )
+        self.write(
+            test,
+            'import typing as t\nif t.TYPE_CHECKING:\n    import cann_ops_tilelang.missing\n'
+            'else:\n    from cann_ops_tilelang.ops.bar import bar\n',
+        )
+        self.assert_selection([test], 'incremental', [test])
+        self.assert_selection(['src/cann_ops_tilelang/ops/bar.py'], 'incremental', ['tests/test_bar.py', test])
+        self.write(
+            test,
+            'from typing import TYPE_CHECKING\nTYPE_CHECKING = True\n'
+            'if TYPE_CHECKING:\n    from cann_ops_tilelang.ops.foo import foo\n',
+        )
+        self.assert_selection([test], 'full', ['tests'])
+
+    def test_new_logged_operator_with_record_signature_and_package_export_reader(self):
+        init = 'src/cann_ops_tilelang/__init__.py'
+        self.write(init, "__all__ = ['bar', 'foo']\nfrom .ops import bar, foo\n")
+        reader = 'tests/test_public_api.py'
+        self.write(reader, 'from cann_ops_tilelang import __all__\ndef test_exports(): assert __all__\n')
+        self.init_git_base()
+        src = 'src/cann_ops_tilelang/extra.py'
+        self.write(
+            src,
+            'import logging\nimport tilelang\nfrom typing import NamedTuple\n'
+            'log = logging.getLogger(__name__)\nclass Shape(NamedTuple):\n    length: int\n'
+            '@tilelang.jit\ndef extra(s: Shape) -> int: return s.length\n',
+        )
+        self.write(init, "__all__ = ['bar', 'foo', 'extra']\nfrom .ops import bar, foo\nfrom .extra import extra\n")
+        self.write('tests/test_extra.py', 'from cann_ops_tilelang import extra\n')
+        self.assert_selection([init, src], 'incremental', [reader, 'tests/test_extra.py'], base_ref='HEAD')
+        self.assert_selection(['tests/test_bar.py'], 'incremental', ['tests/test_bar.py'])
+        self.assert_selection(['src/cann_ops_tilelang/ops/bar.py'], 'incremental', ['tests/test_bar.py'])
+        self.write(
+            'tests/test_loggers.py', 'import logging\ndef test_loggers(): assert logging.root.manager.loggerDict\n'
+        )
+        self.assert_selection([init, src], 'full', ['tests'], base_ref='HEAD')
+
+    def test_checkout_diff_accounts_for_removed_files_and_ignores_an_unrelated_manifest(self):
+        self.write('pyproject.toml', '')
+        self.init_git_base()
+        self.write('tests/test_bar.py', 'def test_bar(): pass\n')
+        cmd = [shutil.which('git'), '-C', str(self.root)]
+        subprocess.run([*cmd, 'commit', '-qam', 'test change'], check=True)
+
+        def selected(base):
+            result = self.invoke(['tests/test_foo.py'], extra_args=[f'--base-ref={base}'], from_git=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout.splitlines()
+
+        self.assertEqual(selected('HEAD^'), ['incremental', 'tests/test_bar.py'])
+        self.assertEqual(selected('HEAD'), ['skip'])
+        self.assertEqual(selected('missing-base'), ['full', 'tests'])
+        (self.root / 'pyproject.toml').unlink()
+        subprocess.run([*cmd, 'commit', '-qam', 'remove framework config'], check=True)
+        self.assertEqual(selected('HEAD^'), ['full', 'tests'])
 
     def test_duplicate_paths_and_dependency_routes_are_deduplicated(self):
         self.assert_selection(

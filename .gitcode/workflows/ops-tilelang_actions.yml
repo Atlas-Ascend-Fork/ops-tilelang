@@ -85,7 +85,6 @@ stages:
       JOB_st_test:
         permissions:
           repository: read
-          id-token: write
         name: ST_test
         steps:
           - name: Checkout
@@ -95,28 +94,9 @@ stages:
               ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
               fetch-depth: 2
               allow-unsafe-pr-checkout: true
-          -
-            name: oidc_auth
-            uses: huaweicloud-oidc-auth
-            with:
-              audience: ${{ secrets.audience }}
-              agency_urn: ${{ secrets.agency_urn }}
-              provider_urn: ${{ secrets.provider_urn }}
-              region: cn-north-4
-              duration: 3600
-          - name: download
-            uses: obs-download
-            with:
-              endpoint: "https://obs.cn-north-4.myhuaweicloud.com"
-              bucket: "ascend-ci"
-              key: |
-                ${{ env.obs_path }}/pr_filelist.txt
-                ${{ env.obs_path }}/pr_filelist_mod.txt
-                ${{ env.obs_path }}/update_file_detail.txt
-              path: ${{ steps.process_checkout.outputs.path }}
           - name: run_st_test
             run: |
-              bash ${WORKSPACE}/.gitcode/scripts/ut.sh
+              CI_SELECT_FROM_GIT=1 bash ${WORKSPACE}/.gitcode/scripts/ut.sh
               ret=$?
               if [ $ret -eq 0 ]; then
                   echo "SUCCESS: ut.sh exited with 0"
