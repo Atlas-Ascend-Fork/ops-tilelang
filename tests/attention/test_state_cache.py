@@ -242,6 +242,15 @@ def test_load_state_to_cache_benchmark(
     )
 
 
+@pytest.fixture
+def isolated_dynamo_cache():
+    """Isolate the worker's Dynamo cache between parametrized compile cases."""
+    torch.compiler.reset()
+    yield
+    torch.compiler.reset()
+
+
+@pytest.mark.usefixtures('isolated_dynamo_cache')
 @pytest.mark.parametrize('name', ['load_state_to_cache', 'select_state_slice'])
 @pytest.mark.parametrize('last_hit_position', [0, 1, 8, torch.iinfo(torch.int32).max])
 @torch.inference_mode()
