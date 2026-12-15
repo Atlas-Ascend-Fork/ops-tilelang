@@ -92,15 +92,27 @@ def _get_fused_dflash_get_input_impl(
     kv_len = window_size + dflash_block_size
     padded_kv_len = (kv_len + 63) // 64 * 64
     device = accepted_pos_real.device
+    if real_cnt == 0:
+        # 每个输出必须是独立分配：torch.library.custom_op 禁止不同输出共享存储，
+        # 复用同一个空 tensor 会在公开接口调用时抛 RuntimeError
+        empty_slot_mapping = torch.empty((0,), dtype=torch.int32, device=device)
+        empty_positions = torch.empty((0,), dtype=torch.int32, device=device)
+        empty_ids = torch.empty((0,), dtype=input_ids_dtype, device=device)
+        empty_valid_token_mask = torch.empty((0,), dtype=torch.bool, device=device)
+        empty_gate_force_random = torch.empty((0,), dtype=torch.bool, device=device)
+        return (
+            empty_slot_mapping,
+            empty_positions,
+            empty_ids,
+            empty_valid_token_mask if has_valid_token_mask else None,
+            empty_gate_force_random if has_gate_force_random else None,
+            torch.empty((0, padded_kv_len), dtype=torch.int32, device=device),
+        )
     newx_slot_mapping_out = torch.empty((real_cnt, dflash_block_size), dtype=torch.int32, device=device)
     positions_out = torch.empty((real_cnt, dflash_block_size), dtype=torch.int32, device=device)
     input_ids_out = torch.empty((real_cnt, dflash_block_size), dtype=torch.int32, device=device)
-    valid_token_mask_out = (
-        torch.empty((real_cnt, dflash_block_size), dtype=torch.bool, device=device) if has_valid_token_mask else None
-    )
-    gate_force_random_out = (
-        torch.empty((real_cnt, dflash_block_size), dtype=torch.bool, device=device) if has_gate_force_random else None
-    )
+    valid_token_mask_out = torch.empty((real_cnt, dflash_block_size), dtype=torch.bool, device=device)
+    gate_force_random_out = torch.empty((real_cnt, dflash_block_size), dtype=torch.bool, device=device)
     kv_index_out = torch.empty((real_cnt * dflash_block_size, padded_kv_len), dtype=torch.int32, device=device)
     kernel = _get_fused_dflash_get_input_tl_ascend(
         swa_block_size,
