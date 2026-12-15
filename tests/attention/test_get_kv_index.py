@@ -164,6 +164,16 @@ def test_fused_dflash_get_input_benchmark(
     )
 
 
+def test_fused_dflash_get_input_rejects_mismatched_slot_and_position_lengths() -> None:
+    slots = _npu_int([10, 11, 12, 13])
+    positions = _npu_int([4, 5, 6])
+    ftp = _npu_int([0])
+    accepted = _npu_int([4])
+
+    with pytest.raises(ValueError, match='slot_mapping_swa and positions must have the same number of elements'):
+        get_fused_dflash_get_input(slots, positions, ftp, accepted, 8, 2, 3)
+
+
 @pytest.mark.parametrize('masks,input_dtype', [(True, torch.int64), (False, torch.int32)])
 def test_fused_dflash_get_input_compile(masks: bool, input_dtype: torch.dtype) -> None:
     slots = _npu_int([10, 11, 12, 20, 21, 22])

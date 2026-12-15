@@ -51,6 +51,8 @@ def _validate_dflash_inputs(
         ('accepted_pos_real', accepted_pos_real),
     ):
         _validate_int32_npu_tensor(tensor, name, ndim=1)
+    if slot_mapping_swa.numel() != positions.numel():
+        raise ValueError('slot_mapping_swa and positions must have the same number of elements.')
     devices = {tensor.device for tensor in (slot_mapping_swa, positions, ftp, accepted_pos_real)}
     if len(devices) != 1:
         raise ValueError('all inputs must be on the same NPU device.')
