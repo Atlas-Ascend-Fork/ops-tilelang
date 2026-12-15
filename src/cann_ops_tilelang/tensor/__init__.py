@@ -11,6 +11,9 @@ __all__ = [
     'index_add',
     'index_add_inplace',
     'index_select',
+    'reduce_max',
+    'reduce_mean',
+    'reduce_sum',
     'scatter',
     'scatter_add',
     'scatter_add_inplace',
@@ -27,6 +30,7 @@ from .gather_input_ids_zos import gather_input_ids_zos
 from .hadamard_transform import hadamard_transform
 from .index_add import index_add, index_add_inplace
 from .index_select import index_select
+from .reduce_ops import reduce_max, reduce_mean, reduce_sum
 from .scatter import scatter, scatter_inplace
 from .scatter_add import scatter_add, scatter_add_inplace
 from .unbind import unbind
