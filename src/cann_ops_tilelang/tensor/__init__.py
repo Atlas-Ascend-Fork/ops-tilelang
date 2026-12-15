@@ -2,6 +2,7 @@
 
 __all__ = [
     'compute_seqlens_k_zos',
+    'embedding_grad_reduce',
     'embedding_lookup',
     'gather',
     'gather_elements',
@@ -22,6 +23,7 @@ __all__ = [
 ]
 
 from .compute_seqlens_k_zos import compute_seqlens_k_zos
+from .embedding_grad_reduce import embedding_grad_reduce
 from .embedding_lookup import embedding_lookup
 from .gather import gather
 from .gather_elements import gather_elements
