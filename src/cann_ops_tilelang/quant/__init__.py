@@ -18,6 +18,7 @@ __all__ = [
     'swiglu_forward_and_per_token_cast_with_clamped_count',
     'swiglu_forward_with_clamped_count',
     'unpack_from_e2m1fn_x2',
+    'quant_mx_scale',
 ]
 
 from .cast_back import cast_back, per_token_cast_back
@@ -27,6 +28,7 @@ from .per_block_cast_lossless import per_block_cast_lossless
 from .per_channel_cast import per_channel_cast
 from .per_token_cast import per_token_cast, per_token_cast_with_precomputed_sf, per_token_cast_with_sf_only
 from .per_token_cast_and_cast_back import per_token_cast_and_cast_back
+from .quant_mx_scale import quant_mx_scale
 from .swiglu_backward import swiglu_backward
 from .swiglu_forward import (
     swiglu_forward,

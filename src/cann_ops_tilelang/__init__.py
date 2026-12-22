@@ -113,6 +113,7 @@ __all__ = [
     'store_kv_cache',
     'store_kv_cache_llama',
     'unbind',
+    'quant_mx_scale',
 ]
 
 from .attention import (
@@ -192,6 +193,7 @@ from .quant import (
     per_token_cast_back,
     per_token_cast_with_precomputed_sf,
     per_token_cast_with_sf_only,
+    quant_mx_scale,
     swiglu_backward,
     swiglu_forward,
     swiglu_forward_and_per_token_cast,
