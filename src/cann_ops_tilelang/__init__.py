@@ -54,6 +54,8 @@ __all__ = [
     'swiglu_forward_with_clamped_count',
     'unpack_from_e2m1fn_x2',
     'adamw_update',
+    'amp_unscale',
+    'amp_update_scale',
     'apply_token_bitmask_inplace',
     'attn_rel_h_rel_w',
     'block_sparse_mqa_fp8',
@@ -182,7 +184,7 @@ from .multimodal import (
     shuffle_image_tokens,
 )
 from .normalization import layer_norm_fn, norm_fn
-from .optim import adamw_update
+from .optim import adamw_update, amp_unscale, amp_update_scale
 from .quant import (
     cast_back,
     per_block_cast,
