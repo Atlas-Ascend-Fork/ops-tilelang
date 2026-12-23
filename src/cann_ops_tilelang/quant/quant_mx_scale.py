@@ -70,7 +70,7 @@ def _log_kernel_source(compiled) -> None:
 
 
 def _supported_out_dtypes() -> tuple[torch.dtype, ...]:
-    e8m0 = getattr(torch, 'float8_e8m0fnu', None)
+    e8m0 = torch.float8_e8m0fnu if hasattr(torch, 'float8_e8m0fnu') else None
     if e8m0 is not None:
         return (torch.uint8, e8m0)
     return (torch.uint8,)
