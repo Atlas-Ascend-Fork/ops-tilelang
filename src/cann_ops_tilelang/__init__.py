@@ -90,6 +90,7 @@ __all__ = [
     'log_softmax_inplace',
     'logprob_compute_forward',
     'mla_prefill',
+    'muon_update',
     'norm_fn',
     'pool_mqa_fp8',
     'prepare_for_mirror_cp',
@@ -184,7 +185,7 @@ from .multimodal import (
     shuffle_image_tokens,
 )
 from .normalization import layer_norm_fn, norm_fn
-from .optim import adamw_update, amp_unscale, amp_update_scale
+from .optim import adamw_update, amp_unscale, amp_update_scale, muon_update
 from .quant import (
     cast_back,
     per_block_cast,
