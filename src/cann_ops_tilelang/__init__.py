@@ -81,6 +81,9 @@ __all__ = [
     'index_add_inplace',
     'index_select',
     'kv_index_cat',
+    'fused_dit_gate_residual_layernorm_gamma_beta',
+    'fused_dit_gate_residual_layernorm_gamma_beta_bwd',
+    'fused_dit_gate_residual_layernorm_gamma_beta_quant',
     'layer_norm_fn',
     'load_index_kv_cache',
     'load_kv_cache',
@@ -184,7 +187,13 @@ from .multimodal import (
     replace_input_embeds,
     shuffle_image_tokens,
 )
-from .normalization import layer_norm_fn, norm_fn
+from .normalization import (
+    fused_dit_gate_residual_layernorm_gamma_beta,
+    fused_dit_gate_residual_layernorm_gamma_beta_bwd,
+    fused_dit_gate_residual_layernorm_gamma_beta_quant,
+    layer_norm_fn,
+    norm_fn,
+)
 from .optim import adamw_update, amp_unscale, amp_update_scale, muon_update
 from .quant import (
     cast_back,

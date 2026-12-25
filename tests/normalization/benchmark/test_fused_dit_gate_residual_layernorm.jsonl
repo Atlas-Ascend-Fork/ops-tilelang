@@ -1,0 +1,8 @@
+{"kernel": "fused_dit_gate_residual_layernorm_gamma_beta", "operation": "fwd", "params": {"batch": 1, "seqlen": 1920}, "param_id": "params0", "cluster": "a5", "time_us": 29.66, "bandwidth_gbs": 1988.5918}
+{"kernel": "fused_dit_gate_residual_layernorm_gamma_beta", "operation": "fwd", "params": {"batch": 4, "seqlen": 1920}, "param_id": "params1", "cluster": "a5", "time_us": 107.97, "bandwidth_gbs": 2185.2321}
+{"kernel": "fused_dit_gate_residual_layernorm_gamma_beta_quant", "operation": "fwd_mxfp8", "params": {"batch": 1, "seqlen": 1920}, "param_id": "params0-mxfp8", "cluster": "a5", "time_us": 68.47, "bandwidth_gbs": 777.9891}
+{"kernel": "fused_dit_gate_residual_layernorm_gamma_beta_quant", "operation": "fwd_mxfp8", "params": {"batch": 4, "seqlen": 1920}, "param_id": "params1-mxfp8", "cluster": "a5", "time_us": 189.16, "bandwidth_gbs": 1126.4235}
+{"kernel": "fused_dit_gate_residual_layernorm_gamma_beta_quant", "operation": "fwd_nvfp4", "params": {"batch": 1, "seqlen": 1920}, "param_id": "params0-nvfp4", "cluster": "a5", "time_us": 96.12, "bandwidth_gbs": 525.4261}
+{"kernel": "fused_dit_gate_residual_layernorm_gamma_beta_quant", "operation": "fwd_nvfp4", "params": {"batch": 4, "seqlen": 1920}, "param_id": "params1-nvfp4", "cluster": "a5", "time_us": 323.53, "bandwidth_gbs": 624.3994}
+{"kernel": "fused_dit_gate_residual_layernorm_gamma_beta_bwd", "operation": "bwd", "params": {"batch": 1, "seqlen": 1920}, "param_id": "params0", "cluster": "a5", "time_us": 59.21, "bandwidth_gbs": 1595.0597}
+{"kernel": "fused_dit_gate_residual_layernorm_gamma_beta_bwd", "operation": "bwd", "params": {"batch": 4, "seqlen": 1920}, "param_id": "params1", "cluster": "a5", "time_us": 171.86, "bandwidth_gbs": 2196.9734}

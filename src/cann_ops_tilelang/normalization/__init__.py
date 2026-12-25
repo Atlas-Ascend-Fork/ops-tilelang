@@ -1,5 +1,20 @@
+# Copyright (c) 2026 ops-tilelang contributors
+# SPDX-License-Identifier: MIT
+# See LICENSE in the repository root for the full license text.
+
 """Normalization operators for Ascend."""
 
-__all__ = ['layer_norm_fn', 'norm_fn']
+__all__ = [
+    'fused_dit_gate_residual_layernorm_gamma_beta',
+    'fused_dit_gate_residual_layernorm_gamma_beta_bwd',
+    'fused_dit_gate_residual_layernorm_gamma_beta_quant',
+    'layer_norm_fn',
+    'norm_fn',
+]
 
+from .fused_dit_gate_residual_layernorm import (
+    fused_dit_gate_residual_layernorm_gamma_beta,
+    fused_dit_gate_residual_layernorm_gamma_beta_quant,
+)
+from .fused_dit_gate_residual_layernorm_bwd import fused_dit_gate_residual_layernorm_gamma_beta_bwd
 from .norm import layer_norm_fn, norm_fn
