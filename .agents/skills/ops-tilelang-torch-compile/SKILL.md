@@ -9,6 +9,7 @@ description: 为本仓库 Ascend TileLang 算子接入 torch.compile 的 npugrap
 
 ## 1. 确认环境与算子契约
 
+- 先阅读并遵守[算子通用约束](../ops-tilelang-operator/SKILL.md)。已有示例与通用约束不一致时，以通用约束为准。
 - 在目标仓库和分支操作，读取适用的 `AGENTS.md`，保留已有修改。检查 Python、torch、torch_npu、TileLang、CANN 和设备版本，在执行测试的 shell 中加载实际安装的 Ascend 环境脚本。
 - 阅读目标公共接口、kernel、reference、测试及配置；基础封装参考 `src/cann_ops_tilelang/engram/engram_fused_weight.py` 和 `tests/engram/test_engram_fused_weight.py`。可选统计量、硬件核数等复杂契约再参考 `src/cann_ops_tilelang/engram/engram_gate.py`、`src/cann_ops_tilelang/config.py` 和对应测试。
 - 明确输入限制、输出结构与元信息、可选返回、所有写入参数、存储别名、空输入及配置依赖。输出统一通过函数返回值提供；原接口同时支持输出参数和函数返回值时，仅实现函数返回值路径。其余公共签名、默认值、返回语义和原有数值标准保持不变；优先调整封装，保留 kernel 数学逻辑及调度。
