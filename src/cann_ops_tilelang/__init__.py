@@ -121,6 +121,10 @@ __all__ = [
     'store_kv_cache_llama',
     'unbind',
     'quant_mx_scale',
+    'paged_kv_gather',
+    'paged_kv_gather_kv',
+    'paged_kv_gather_kv_out',
+    'paged_kv_gather_out',
 ]
 
 from .attention import (
@@ -135,6 +139,10 @@ from .attention import (
     load_kv_cache_llama,
     load_state_to_cache,
     mla_prefill,
+    paged_kv_gather,
+    paged_kv_gather_kv,
+    paged_kv_gather_kv_out,
+    paged_kv_gather_out,
     pool_mqa_fp8,
     prepare_for_mirror_cp,
     prepare_llama_decode_metadata,

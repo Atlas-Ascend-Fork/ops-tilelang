@@ -16,6 +16,10 @@ __all__ = [
     'load_kv_cache_llama',
     'load_state_to_cache',
     'mla_prefill',
+    'paged_kv_gather',
+    'paged_kv_gather_kv',
+    'paged_kv_gather_kv_out',
+    'paged_kv_gather_out',
     'pool_mqa_fp8',
     'prepare_for_mirror_cp',
     'prepare_llama_decode_metadata',
@@ -41,6 +45,7 @@ from .get_kv_index import get_fused_dflash_get_input
 from .hisa import block_sparse_mqa_fp8, clean_and_maintain_logits, fp8_block_mean_pooling, pool_mqa_fp8
 from .kv_index_cat import kv_index_cat
 from .mla_prefill import mla_prefill
+from .paged_kv_gather import paged_kv_gather, paged_kv_gather_kv, paged_kv_gather_kv_out, paged_kv_gather_out
 from .prepare_cp_mirror import prepare_for_mirror_cp
 from .prepare_llama_decode_metadata import prepare_llama_decode_metadata
 from .prepare_v33_decode_metadata import prepare_v33_decode_metadata
