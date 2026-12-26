@@ -11,9 +11,9 @@
 # Runtime
 torch>=2.10
 tilelang>=0.1.9
-
-# Tests (NumPy is also required by Tensor.numpy() in test references)
 numpy
+
+# Tests
 pytest>=8
 pytest-xdist>=3
 # SciPy is optional: random-sampling tests include a standard-library fallback.
