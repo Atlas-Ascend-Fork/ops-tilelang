@@ -12,6 +12,7 @@ __all__ = [
     'per_token_cast_back',
     'per_token_cast_with_precomputed_sf',
     'per_token_cast_with_sf_only',
+    'quant_fp4_pack',
     'swiglu_backward',
     'swiglu_forward',
     'swiglu_forward_and_per_token_cast',
@@ -28,6 +29,7 @@ from .per_block_cast_lossless import per_block_cast_lossless
 from .per_channel_cast import per_channel_cast
 from .per_token_cast import per_token_cast, per_token_cast_with_precomputed_sf, per_token_cast_with_sf_only
 from .per_token_cast_and_cast_back import per_token_cast_and_cast_back
+from .quant_fp4_pack import quant_fp4_pack
 from .quant_mx_scale import quant_mx_scale
 from .swiglu_backward import swiglu_backward
 from .swiglu_forward import (
