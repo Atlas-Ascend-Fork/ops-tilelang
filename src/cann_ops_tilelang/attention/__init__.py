@@ -11,6 +11,7 @@ __all__ = [
     'fp8_block_mean_pooling',
     'get_fused_dflash_get_input',
     'kv_index_cat',
+    'lightning_indexer',
     'load_index_kv_cache',
     'load_kv_cache',
     'load_kv_cache_llama',
@@ -44,6 +45,7 @@ from .flash_mla_utils import convert_kv_index
 from .get_kv_index import get_fused_dflash_get_input
 from .hisa import block_sparse_mqa_fp8, clean_and_maintain_logits, fp8_block_mean_pooling, pool_mqa_fp8
 from .kv_index_cat import kv_index_cat
+from .lightning_indexer import lightning_indexer
 from .mla_prefill import mla_prefill
 from .paged_kv_gather import paged_kv_gather, paged_kv_gather_kv, paged_kv_gather_kv_out, paged_kv_gather_out
 from .prepare_cp_mirror import prepare_for_mirror_cp
