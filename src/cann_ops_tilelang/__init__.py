@@ -15,6 +15,8 @@ __all__ = [
     'engram_sinkhorn_step',
     'expand_to_mhc_backward',
     'expand_to_mhc_forward',
+    'fused_dit_residual_layernorm_scale_shift',
+    'fused_dit_residual_layernorm_scale_shift_quant',
     'mhc_fn_normw_merge_backward',
     'mhc_fn_normw_merge_forward',
     'mhc_gemm_with_sqrsum_backward',
@@ -70,6 +72,7 @@ __all__ = [
     'embedding_lookup',
     'fp8_block_mean_pooling',
     'fused_dit_gate_residual_layernorm_scale_shift',
+    'fused_dit_gate_residual_layernorm_scale_shift_bwd',
     'fused_sample',
     'gather',
     'gather_elements',
@@ -93,6 +96,7 @@ __all__ = [
     'load_kv_cache',
     'load_kv_cache_llama',
     'load_state_to_cache',
+    'gemma_fused_add_rmsnorm',
     'log_softmax',
     'log_softmax_inplace',
     'logprob_compute_forward',
@@ -209,6 +213,14 @@ from .normalization import (
     layer_norm_fn,
     norm_fn,
 )
+from .normalization.fused_dit_gate_residual_layernorm_scale_shift_bwd import (
+    fused_dit_gate_residual_layernorm_scale_shift_bwd,
+)
+from .normalization.fused_dit_residual_layernorm_scale_shift import (
+    fused_dit_residual_layernorm_scale_shift,
+    fused_dit_residual_layernorm_scale_shift_quant,
+)
+from .normalization.gemma_fused_add_rmsnorm import gemma_fused_add_rmsnorm
 from .optim import adamw_update, amp_unscale, amp_update_scale, muon_update
 from .quant import (
     cast_back,

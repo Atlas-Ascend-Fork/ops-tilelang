@@ -1,0 +1,407 @@
+{
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[1-2560-dtype0,]": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[1-2560-dtype1,]": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[1-2560-dtype2,]": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[1-3584-dtype10,]": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[1-3584-dtype11,]": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[1-3584-dtype9,]": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[1-4608-dtype18,]": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[1-4608-dtype19,]": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[1-4608-dtype20,]": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[1-5376-dtype27,]": {
+    "peak_npu_mb": 16.2
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[1-5376-dtype28,]": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[1-5376-dtype29,]": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[128-2560-dtype3,]": {
+    "peak_npu_mb": 22.3
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[128-2560-dtype4,]": {
+    "peak_npu_mb": 21.3
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[128-2560-dtype5,]": {
+    "peak_npu_mb": 21.3
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[128-3584-dtype12,]": {
+    "peak_npu_mb": 24.8
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[128-3584-dtype13,]": {
+    "peak_npu_mb": 23.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[128-3584-dtype14,]": {
+    "peak_npu_mb": 23.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[128-4608-dtype21,]": {
+    "peak_npu_mb": 27.3
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[128-4608-dtype22,]": {
+    "peak_npu_mb": 25.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[128-4608-dtype23,]": {
+    "peak_npu_mb": 25.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[128-5376-dtype30,]": {
+    "peak_npu_mb": 29.2
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[128-5376-dtype31,]": {
+    "peak_npu_mb": 26.5
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[128-5376-dtype32,]": {
+    "peak_npu_mb": 26.5
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[4096-2560-dtype6,]": {
+    "peak_npu_mb": 216.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[4096-2560-dtype7,]": {
+    "peak_npu_mb": 176.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[4096-2560-dtype8,]": {
+    "peak_npu_mb": 176.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[4096-3584-dtype15,]": {
+    "peak_npu_mb": 296.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[4096-3584-dtype16,]": {
+    "peak_npu_mb": 240.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[4096-3584-dtype17,]": {
+    "peak_npu_mb": 240.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[4096-4608-dtype24,]": {
+    "peak_npu_mb": 376.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[4096-4608-dtype25,]": {
+    "peak_npu_mb": 304.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[4096-4608-dtype26,]": {
+    "peak_npu_mb": 304.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[4096-5376-dtype33,]": {
+    "peak_npu_mb": 436.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[4096-5376-dtype34,]": {
+    "peak_npu_mb": 352.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm[4096-5376-dtype35,]": {
+    "peak_npu_mb": 352.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_compile": {
+    "peak_npu_mb": 24.8
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_compile_capture_and_replay[aligned,]": {
+    "peak_npu_mb": 1.8
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_compile_capture_and_replay[unaligned-hidden,]": {
+    "peak_npu_mb": 0.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_compile_capture_and_replay[unaligned-strided,]": {
+    "peak_npu_mb": 16.4
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_compile_capture_and_replay[wide-hidden,]": {
+    "peak_npu_mb": 0.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_compile_core_configuration": {
+    "peak_npu_mb": 1.8
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_compile_tail_strided_wide[aligned-strided,]": {
+    "peak_npu_mb": 18.8
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_compile_tail_strided_wide[unaligned-hidden,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_compile_tail_strided_wide[unaligned-strided,]": {
+    "peak_npu_mb": 17.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_compile_tail_strided_wide[wide-hidden,]": {
+    "peak_npu_mb": 16.4
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_empty_input": {
+    "peak_npu_mb": 0.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_eps": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_exact_values": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_large_token_index_uses_int64": {
+    "peak_npu_mb": 0.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_overflow_to_inf": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[1-1024-False,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[1-1024-True,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[1-111-False,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[1-111-True,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[1-16384-False,]": {
+    "peak_npu_mb": 16.4
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[1-16384-True,]": {
+    "peak_npu_mb": 16.4
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[1-3072-False,]": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[1-3072-True,]": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[1-3584-False,]": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[1-3584-True,]": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[1-4096-False,]": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[1-4096-True,]": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[1-500-False,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[1-500-True,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[1-8192-False,]": {
+    "peak_npu_mb": 16.2
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[1-8192-True,]": {
+    "peak_npu_mb": 16.2
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[19-1024-False,]": {
+    "peak_npu_mb": 16.4
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[19-1024-True,]": {
+    "peak_npu_mb": 16.3
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[19-111-False,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[19-111-True,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[19-16384-False,]": {
+    "peak_npu_mb": 22.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[19-16384-True,]": {
+    "peak_npu_mb": 21.9
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[19-3072-False,]": {
+    "peak_npu_mb": 17.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[19-3072-True,]": {
+    "peak_npu_mb": 17.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[19-3584-False,]": {
+    "peak_npu_mb": 17.3
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[19-3584-True,]": {
+    "peak_npu_mb": 17.2
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[19-4096-False,]": {
+    "peak_npu_mb": 17.5
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[19-4096-True,]": {
+    "peak_npu_mb": 17.4
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[19-500-False,]": {
+    "peak_npu_mb": 16.2
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[19-500-True,]": {
+    "peak_npu_mb": 16.2
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[19-8192-False,]": {
+    "peak_npu_mb": 19.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[19-8192-True,]": {
+    "peak_npu_mb": 18.7
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[989-1024-False,]": {
+    "peak_npu_mb": 36.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[989-1024-True,]": {
+    "peak_npu_mb": 33.4
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[989-111-False,]": {
+    "peak_npu_mb": 18.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[989-111-True,]": {
+    "peak_npu_mb": 17.9
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[989-16384-False,]": {
+    "peak_npu_mb": 325.7
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[989-16384-True,]": {
+    "peak_npu_mb": 294.8
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[989-3072-False,]": {
+    "peak_npu_mb": 75.4
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[989-3072-True,]": {
+    "peak_npu_mb": 69.4
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[989-3584-False,]": {
+    "peak_npu_mb": 84.6
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[989-3584-True,]": {
+    "peak_npu_mb": 77.8
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[989-4096-False,]": {
+    "peak_npu_mb": 94.4
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[989-4096-True,]": {
+    "peak_npu_mb": 86.7
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[989-500-False,]": {
+    "peak_npu_mb": 25.4
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[989-500-True,]": {
+    "peak_npu_mb": 24.5
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[989-8192-False,]": {
+    "peak_npu_mb": 170.6
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[989-8192-True,]": {
+    "peak_npu_mb": 156.2
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[99-1024-False,]": {
+    "peak_npu_mb": 17.9
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[99-1024-True,]": {
+    "peak_npu_mb": 17.8
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[99-111-False,]": {
+    "peak_npu_mb": 16.2
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[99-111-True,]": {
+    "peak_npu_mb": 16.2
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[99-16384-False,]": {
+    "peak_npu_mb": 47.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[99-16384-True,]": {
+    "peak_npu_mb": 43.9
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[99-3072-False,]": {
+    "peak_npu_mb": 21.8
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[99-3072-True,]": {
+    "peak_npu_mb": 21.8
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[99-3584-False,]": {
+    "peak_npu_mb": 22.8
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[99-3584-True,]": {
+    "peak_npu_mb": 22.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[99-4096-False,]": {
+    "peak_npu_mb": 23.8
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[99-4096-True,]": {
+    "peak_npu_mb": 23.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[99-500-False,]": {
+    "peak_npu_mb": 17.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[99-500-True,]": {
+    "peak_npu_mb": 16.9
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[99-8192-False,]": {
+    "peak_npu_mb": 31.5
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reference_cases[99-8192-True,]": {
+    "peak_npu_mb": 30.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_rejects_invalid_inputs": {
+    "peak_npu_mb": 0.3
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_reproducible": {
+    "peak_npu_mb": 8.8
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_row_tail[4095-2560-dtype4,]": {
+    "peak_npu_mb": 176.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_row_tail[57-2560-dtype0,]": {
+    "peak_npu_mb": 18.8
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_row_tail[57-2560-dtype1,]": {
+    "peak_npu_mb": 18.2
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_row_tail[57-4608-dtype2,]": {
+    "peak_npu_mb": 21.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_row_tail[57-5376-dtype3,]": {
+    "peak_npu_mb": 21.2
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_schema_and_fake": {
+    "peak_npu_mb": 16.1
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_unaligned_hidden[dtype0-1,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_unaligned_hidden[dtype0-33,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_unaligned_hidden[dtype0-63,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_unaligned_hidden[dtype0-65,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_unaligned_hidden[dtype1-1,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_unaligned_hidden[dtype1-33,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_unaligned_hidden[dtype1-63,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_unaligned_hidden[dtype1-65,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_unaligned_hidden[dtype2-1,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_unaligned_hidden[dtype2-33,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_unaligned_hidden[dtype2-63,]": {
+    "peak_npu_mb": 16.0
+  },
+  "normalization/test_gemma_fused_add_rmsnorm.py::test_gemma_fused_add_rmsnorm_unaligned_hidden[dtype2-65,]": {
+    "peak_npu_mb": 16.0
+  }
+}

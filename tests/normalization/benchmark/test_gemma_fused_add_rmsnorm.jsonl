@@ -1,0 +1,15 @@
+# Copyright (c) 2026 ops-tilelang contributors
+# SPDX-License-Identifier: MIT
+# See LICENSE in the repository root for the full license text.
+{"kernel": "gemma_fused_add_rmsnorm", "operation": "fwd", "params": {"dtype": "bf16", "hidden_size": 2560, "num_tokens": 4096}, "param_id": "4096-2560-bf16", "cluster": "a5", "time_us": 20.5, "bandwidth_gbs": 4091.7701}
+{"kernel": "gemma_fused_add_rmsnorm", "operation": "fwd", "params": {"dtype": "fp16", "hidden_size": 2560, "num_tokens": 4096}, "param_id": "4096-2560-fp16", "cluster": "a5", "time_us": 20.46, "bandwidth_gbs": 4100.5782}
+{"kernel": "gemma_fused_add_rmsnorm", "operation": "fwd", "params": {"dtype": "fp32", "hidden_size": 2560, "num_tokens": 4096}, "param_id": "4096-2560-fp32", "cluster": "a5", "time_us": 33.03, "bandwidth_gbs": 5079.5889}
+{"kernel": "gemma_fused_add_rmsnorm", "operation": "fwd", "params": {"dtype": "bf16", "hidden_size": 3584, "num_tokens": 4096}, "param_id": "4096-3584-bf16", "cluster": "a5", "time_us": 28.2, "bandwidth_gbs": 4164.7156}
+{"kernel": "gemma_fused_add_rmsnorm", "operation": "fwd", "params": {"dtype": "fp16", "hidden_size": 3584, "num_tokens": 4096}, "param_id": "4096-3584-fp16", "cluster": "a5", "time_us": 28.35, "bandwidth_gbs": 4142.9855}
+{"kernel": "gemma_fused_add_rmsnorm", "operation": "fwd", "params": {"dtype": "fp32", "hidden_size": 3584, "num_tokens": 4096}, "param_id": "4096-3584-fp32", "cluster": "a5", "time_us": 47.52, "bandwidth_gbs": 4943.2104}
+{"kernel": "gemma_fused_add_rmsnorm", "operation": "fwd", "params": {"dtype": "bf16", "hidden_size": 4608, "num_tokens": 4096}, "param_id": "4096-4608-bf16", "cluster": "a5", "time_us": 36.06, "bandwidth_gbs": 4187.1841}
+{"kernel": "gemma_fused_add_rmsnorm", "operation": "fwd", "params": {"dtype": "fp16", "hidden_size": 4608, "num_tokens": 4096}, "param_id": "4096-4608-fp16", "cluster": "a5", "time_us": 35.79, "bandwidth_gbs": 4218.7809}
+{"kernel": "gemma_fused_add_rmsnorm", "operation": "fwd", "params": {"dtype": "fp32", "hidden_size": 4608, "num_tokens": 4096}, "param_id": "4096-4608-fp32", "cluster": "a5", "time_us": 69.12, "bandwidth_gbs": 4369.0889}
+{"kernel": "gemma_fused_add_rmsnorm", "operation": "fwd", "params": {"dtype": "bf16", "hidden_size": 5376, "num_tokens": 4096}, "param_id": "4096-5376-bf16", "cluster": "a5", "time_us": 40.29, "bandwidth_gbs": 4372.0916}
+{"kernel": "gemma_fused_add_rmsnorm", "operation": "fwd", "params": {"dtype": "fp16", "hidden_size": 5376, "num_tokens": 4096}, "param_id": "4096-5376-fp16", "cluster": "a5", "time_us": 40.5, "bandwidth_gbs": 4350.2867}
+{"kernel": "gemma_fused_add_rmsnorm", "operation": "fwd", "params": {"dtype": "fp32", "hidden_size": 5376, "num_tokens": 4096}, "param_id": "4096-5376-fp32", "cluster": "a5", "time_us": 84.91, "bandwidth_gbs": 4149.3658}

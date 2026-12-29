@@ -1,0 +1,9 @@
+# Copyright (c) 2026 ops-tilelang contributors
+# SPDX-License-Identifier: MIT
+# See LICENSE in the repository root for the full license text.
+{"kernel": "fused_dit_residual_layernorm_scale_shift", "operation": "fwd", "params": {"batch": 1, "seqlen": 1920}, "param_id": "params0", "cluster": "a5", "time_us": 28.12, "bandwidth_gbs": 2517.4562}
+{"kernel": "fused_dit_residual_layernorm_scale_shift", "operation": "fwd", "params": {"batch": 4, "seqlen": 1920}, "param_id": "params1", "cluster": "a5", "time_us": 101.73, "bandwidth_gbs": 2783.206}
+{"kernel": "fused_dit_residual_layernorm_scale_shift_quant", "operation": "fwd_mxfp8", "params": {"batch": 1, "seqlen": 1920}, "param_id": "params0-mxfp8", "cluster": "a5", "time_us": 60.07, "bandwidth_gbs": 1083.6181}
+{"kernel": "fused_dit_residual_layernorm_scale_shift_quant", "operation": "fwd_mxfp8", "params": {"batch": 4, "seqlen": 1920}, "param_id": "params1-mxfp8", "cluster": "a5", "time_us": 167.08, "bandwidth_gbs": 1557.8218}
+{"kernel": "fused_dit_residual_layernorm_scale_shift_quant", "operation": "fwd_nvfp4", "params": {"batch": 1, "seqlen": 1920}, "param_id": "params0-nvfp4", "cluster": "a5", "time_us": 66.96, "bandwidth_gbs": 930.8095}
+{"kernel": "fused_dit_residual_layernorm_scale_shift_quant", "operation": "fwd_nvfp4", "params": {"batch": 4, "seqlen": 1920}, "param_id": "params1-nvfp4", "cluster": "a5", "time_us": 192.51, "bandwidth_gbs": 1294.5812}

@@ -1,0 +1,8 @@
+# Copyright (c) 2026 ops-tilelang contributors
+# SPDX-License-Identifier: MIT
+# See LICENSE in the repository root for the full license text.
+{"kernel": "fused_dit_gate_residual_layernorm_scale_shift_bwd", "operation": "bwd", "params": {"batch": 1, "rows": 1920}, "param_id": "batch=1,rows=1920,hidden=3072,bias=all,strided=1,bias2d=0,", "cluster": "a5", "time_us": 37.72, "bandwidth_gbs": 3441.4758}
+{"kernel": "fused_dit_gate_residual_layernorm_scale_shift_bwd", "operation": "bwd", "params": {"batch": 1, "rows": 768}, "param_id": "batch=1,rows=768,hidden=3072,bias=all,strided=1,bias2d=0,", "cluster": "a5", "time_us": 18.81, "bandwidth_gbs": 2762.9916}
+{"kernel": "fused_dit_gate_residual_layernorm_scale_shift_bwd", "operation": "bwd", "params": {"batch": 2, "rows": 1920}, "param_id": "batch=2,rows=1920,hidden=3072,bias=all,strided=1,bias2d=0,", "cluster": "a5", "time_us": 73.94, "bandwidth_gbs": 3510.7222}
+{"kernel": "fused_dit_gate_residual_layernorm_scale_shift_bwd", "operation": "bwd", "params": {"batch": 2, "rows": 768}, "param_id": "batch=2,rows=768,hidden=3072,bias=all,strided=1,bias2d=0,", "cluster": "a5", "time_us": 31.47, "bandwidth_gbs": 3300.3803}
+{"kernel": "fused_dit_gate_residual_layernorm_scale_shift_bwd", "operation": "bwd", "params": {"batch": 4, "rows": 1920}, "param_id": "batch=4,rows=1920,hidden=3072,bias=all,strided=1,bias2d=0,", "cluster": "a5", "time_us": 160.73, "bandwidth_gbs": 3229.7033}
