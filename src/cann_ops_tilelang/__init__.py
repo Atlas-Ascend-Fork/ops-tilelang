@@ -133,6 +133,9 @@ __all__ = [
     'paged_kv_gather_kv',
     'paged_kv_gather_kv_out',
     'paged_kv_gather_out',
+    'grad_clip_norm',
+    'grad_clip_with_norm',
+    'grad_norm',
 ]
 
 from .attention import (
@@ -221,7 +224,15 @@ from .normalization.fused_dit_residual_layernorm_scale_shift import (
     fused_dit_residual_layernorm_scale_shift_quant,
 )
 from .normalization.gemma_fused_add_rmsnorm import gemma_fused_add_rmsnorm
-from .optim import adamw_update, amp_unscale, amp_update_scale, muon_update
+from .optim import (
+    adamw_update,
+    amp_unscale,
+    amp_update_scale,
+    grad_clip_norm,
+    grad_clip_with_norm,
+    grad_norm,
+    muon_update,
+)
 from .quant import (
     cast_back,
     per_block_cast,

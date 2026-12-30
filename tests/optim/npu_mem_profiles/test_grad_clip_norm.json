@@ -1,0 +1,338 @@
+{
+  "optim/test_grad_clip_norm.py::test_compile_core_config_recapture": {
+    "peak_npu_mb": 0.1
+  },
+  "optim/test_grad_clip_norm.py::test_determinism_streams_and_print_kernel_source": {
+    "peak_npu_mb": 4.0
+  },
+  "optim/test_grad_clip_norm.py::test_exact_pythagorean_and_bitwise_skip": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_fake_tensor_isolation_and_guards": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l1,shape=(),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l1,shape=(1, 2, 1, 2, 1, 2, 1, 3),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l1,shape=(1,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l1,shape=(1024, 130),max_norm=0.5,]": {
+    "peak_npu_mb": 0.3
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l1,shape=(2, 3, 5, 7),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l1,shape=(63,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l1,shape=(65,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l1,shape=(8,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l2,shape=(),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l2,shape=(1, 2, 1, 2, 1, 2, 1, 3),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l2,shape=(1,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l2,shape=(1024, 130),max_norm=0.5,]": {
+    "peak_npu_mb": 0.3
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l2,shape=(16,),max_norm=1000000.0,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l2,shape=(2, 3, 5, 7),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l2,shape=(257,),max_norm=1.0,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l2,shape=(32784,),max_norm=1000000.0,]": {
+    "peak_npu_mb": 0.1
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l2,shape=(63,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l2,shape=(65,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=l2,shape=(8,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=linf,shape=(),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=linf,shape=(1, 2, 1, 2, 1, 2, 1, 3),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=linf,shape=(1,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=linf,shape=(1024, 130),max_norm=0.5,]": {
+    "peak_npu_mb": 0.3
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=linf,shape=(2, 3, 5, 7),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=linf,shape=(63,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=linf,shape=(65,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=bfloat16,norm=linf,shape=(8,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l1,shape=(),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l1,shape=(1, 2, 1, 2, 1, 2, 1, 3),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l1,shape=(1,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l1,shape=(1024, 130),max_norm=0.5,]": {
+    "peak_npu_mb": 0.3
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l1,shape=(2, 3, 5, 7),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l1,shape=(63,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l1,shape=(65,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l1,shape=(8,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l2,shape=(),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l2,shape=(1, 2, 1, 2, 1, 2, 1, 3),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l2,shape=(1,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l2,shape=(1024, 130),max_norm=0.5,]": {
+    "peak_npu_mb": 0.3
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l2,shape=(128,),max_norm=1.0,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l2,shape=(2, 3, 5, 7),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l2,shape=(32784,),max_norm=1000000.0,]": {
+    "peak_npu_mb": 0.1
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l2,shape=(63,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l2,shape=(65,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=l2,shape=(8,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=linf,shape=(),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=linf,shape=(1, 2, 1, 2, 1, 2, 1, 3),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=linf,shape=(1,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=linf,shape=(1024, 130),max_norm=0.5,]": {
+    "peak_npu_mb": 0.3
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=linf,shape=(2, 3, 5, 7),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=linf,shape=(63,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=linf,shape=(65,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float16,norm=linf,shape=(8,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l1,shape=(),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l1,shape=(1, 2, 1, 2, 1, 2, 1, 3),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l1,shape=(1,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l1,shape=(1024, 130),max_norm=0.5,]": {
+    "peak_npu_mb": 0.5
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l1,shape=(130,),max_norm=1.0,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l1,shape=(2, 3, 5, 7),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l1,shape=(63,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l1,shape=(65,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l1,shape=(8,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l2,shape=(),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l2,shape=(1, 2, 1, 2, 1, 2, 1, 3),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l2,shape=(1,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l2,shape=(1024, 130),max_norm=0.5,]": {
+    "peak_npu_mb": 0.5
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l2,shape=(16400,),max_norm=1.0,]": {
+    "peak_npu_mb": 0.1
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l2,shape=(2, 3, 5, 7),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l2,shape=(20480,),max_norm=1.0,]": {
+    "peak_npu_mb": 0.1
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l2,shape=(32784,),max_norm=1000000.0,]": {
+    "peak_npu_mb": 0.1
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l2,shape=(63,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l2,shape=(64,),max_norm=1.0,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l2,shape=(65,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=l2,shape=(8,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=linf,shape=(),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=linf,shape=(1, 2, 1, 2, 1, 2, 1, 3),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=linf,shape=(1,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=linf,shape=(1024, 130),max_norm=0.5,]": {
+    "peak_npu_mb": 0.5
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=linf,shape=(130,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=linf,shape=(2, 3, 5, 7),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=linf,shape=(63,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=linf,shape=(65,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_norm_shapes_and_dtypes[dtype=float32,norm=linf,shape=(8,),max_norm=0.5,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_grad_clip_with_norm_boundaries_and_named_parameter": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_int64_scalar_single_rounding_no_double_round": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_invalid_args_and_aliasing": {
+    "peak_npu_mb": 0.1
+  },
+  "optim/test_grad_clip_norm.py::test_multitensor_coalesced_heterogeneous_empty_and_cacheline": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_multitensor_large_buckets_and_over256": {
+    "peak_npu_mb": 0.7
+  },
+  "optim/test_grad_clip_norm.py::test_mutation_versions_and_autograd_semantics": {
+    "peak_npu_mb": 16.0
+  },
+  "optim/test_grad_clip_norm.py::test_non64_tail_rescale_and_mantissa_merge": {
+    "peak_npu_mb": 0.1
+  },
+  "optim/test_grad_clip_norm.py::test_npugraph_ex_capture_replay_and_composed_model": {
+    "peak_npu_mb": 0.3
+  },
+  "optim/test_grad_clip_norm.py::test_npugraph_ex_shared_storage_slice_offset_replay": {
+    "peak_npu_mb": 0.3
+  },
+  "optim/test_grad_clip_norm.py::test_npugraph_ex_standalone_norm_and_clip_with_norm": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_numerical_overflow_underflow_and_cross_core_merge": {
+    "peak_npu_mb": 2.1
+  },
+  "optim/test_grad_clip_norm.py::test_numerical_subnormals_ftz_nan_inf_and_denom_overflow": {
+    "peak_npu_mb": 0.1
+  },
+  "optim/test_grad_clip_norm.py::test_opcheck_all_three_ops": {
+    "peak_npu_mb": 16.0
+  },
+  "optim/test_grad_clip_norm.py::test_overflow_boundary_exact_twosquare_and_lossless_merge": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_prescaled_div_branches_simt_subnormal_and_nonfinite_dtypes": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_public_exports_match_custom_ops": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_ref_manual_examples_and_negative_control": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_single_kernel_convergence_and_multi_kernel_warning": {
+    "peak_npu_mb": 0.1
+  },
+  "optim/test_grad_clip_norm.py::test_single_tensor_accumulation_overflow_and_order_invariance": {
+    "peak_npu_mb": 1.1
+  },
+  "optim/test_grad_clip_norm.py::test_two_stage_equivalence[dtype0,]": {
+    "peak_npu_mb": 0.1
+  },
+  "optim/test_grad_clip_norm.py::test_two_stage_equivalence[dtype1,]": {
+    "peak_npu_mb": 0.1
+  },
+  "optim/test_grad_clip_norm.py::test_two_stage_equivalence[dtype2,]": {
+    "peak_npu_mb": 0.1
+  },
+  "optim/test_grad_clip_norm.py::test_unaligned_slices_and_canary_guards[dtype0,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_unaligned_slices_and_canary_guards[dtype1,]": {
+    "peak_npu_mb": 0.0
+  },
+  "optim/test_grad_clip_norm.py::test_unaligned_slices_and_canary_guards[dtype2,]": {
+    "peak_npu_mb": 0.0
+  }
+}
