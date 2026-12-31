@@ -93,7 +93,7 @@ stages:
               allow-unsafe-pr-checkout: true
           - name: run_st_test
             run: |
-              CI_SELECT_FROM_GIT=1 bash ${WORKSPACE}/.gitcode/scripts/ut.sh
+              CI_SELECT_FROM_GIT=1 UT_FAIL_FAST=1 UT_TARGETS=auto bash ${WORKSPACE}/.gitcode/scripts/ut.sh
               ret=$?
               if [ $ret -eq 0 ]; then
                   echo "SUCCESS: ut.sh exited with 0"

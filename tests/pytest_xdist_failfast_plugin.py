@@ -1,15 +1,24 @@
 """xdist fail-fast pytest plugin for ops-tilelang.
 
-Makes ``pytest -n ... -x`` interrupt the pytest controller after the first
-failure report, which is closer to Ctrl+C than xdist's default scheduling stop.
+PR workers stop before starting queued tests. Other parallel runs with
+``-x`` retain the controller's SIGINT behavior.
 """
 
 import os
 import signal
+import tempfile
 import threading
+from pathlib import Path
+
+import pytest
 
 
 def pytest_configure(config):
+    stop_file = getattr(config, 'workerinput', {}).get('ut_stop_file')
+    if stop_file:
+        config.pluginmanager.register(_StopQueuedTests(Path(stop_file)))
+        return
+
     num_processes = getattr(config.option, 'numprocesses', None)
     maxfail = getattr(config.option, 'maxfail', 0)
     should_interrupt_on_fail = maxfail == 1 and num_processes
@@ -22,7 +31,45 @@ def pytest_configure(config):
         return
 
     if not config.pluginmanager.has_plugin('tk_xdist_failfast'):
-        config.pluginmanager.register(_InterruptOnFailPlugin(), 'tk_xdist_failfast')
+        plugin = _StopOnFailPlugin(config) if os.getenv('UT_FAIL_FAST') == '1' else _InterruptOnFailPlugin()
+        config.pluginmanager.register(plugin, 'tk_xdist_failfast')
+
+
+class _StopOnFailPlugin:
+    def __init__(self, config):
+        # Local xdist workers share the filesystem. Keep concurrent runs isolated.
+        directory = tempfile.TemporaryDirectory(prefix='ops-ut-')
+        config.add_cleanup(directory.cleanup)
+        self.stop_file = Path(directory.name) / 'failed'
+        self.worker_crashed = False
+
+    def pytest_testnodedown(self, error):
+        if error is not None:
+            self.worker_crashed = True
+
+    def pytest_sessionfinish(self, session, exitstatus):
+        # A worker can die during collection before xdist has a test failure to report.
+        if self.worker_crashed and exitstatus in (pytest.ExitCode.OK, pytest.ExitCode.NO_TESTS_COLLECTED):
+            session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+    def pytest_configure_node(self, node):
+        node.workerinput['ut_stop_file'] = str(self.stop_file)
+
+    def pytest_runtest_logreport(self, report):
+        if report.failed and not self.stop_file.exists():
+            self.stop_file.touch()
+
+
+class _StopQueuedTests:
+    def __init__(self, stop_file):
+        self.stop_file = stop_file
+
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_runtest_protocol(self, item):
+        if not self.stop_file.exists():
+            return None
+        item.session.shouldstop = 'Another worker already reported a failure'
+        return True
 
 
 class _InterruptOnFailPlugin:

@@ -456,6 +456,89 @@ class AdditiveInitTests(unittest.TestCase):
             base_ref='HEAD',
         )
 
+    def test_local_negative_fallthrough_stays_incremental_after_merge(self):
+        fixture = self.fixture
+        init = 'src/cann_ops_tilelang/__init__.py'
+        exports = 'from .ops import bar, foo\n'
+        fixture.init_git_base()
+        for name in ('first', 'second'):
+            module = f'src/cann_ops_tilelang/{name}.py'
+            test = f'tests/test_{name}.py'
+            exports += f'from .{name} import {name}\n'
+            fixture.write(init, exports)
+            fixture.write(
+                module,
+                'import sys\nimport torch\n'
+                f'@torch.library.custom_op("cann_ops_tilelang::{name}", mutates_args=())\n'
+                f'def {name}(x: torch.Tensor) -> torch.Tensor:\n    return x.clone()\n'
+                f'@{name}.register_fake\ndef _fake(x):\n    return x.clone()\n'
+                f'torch.library.impl("cann_ops_tilelang::{name}", "Negative", torch.library.fallthrough_kernel)\n',
+            )
+            fixture.write(test, f'from cann_ops_tilelang import {name}\n')
+            fixture.assert_selection([init, module, test], 'incremental', [test], base_ref='HEAD')
+            if name == 'first':
+                fixture.init_git_base()
+        # The base registration is still reserved, even with a valid fallthrough.
+        path = fixture.root / module
+        fixture.write(module, path.read_text(encoding='utf-8').replace('::second', '::first'))
+        fixture.assert_selection([init, module, test], 'full', ['tests'], base_ref='HEAD')
+
+    def test_negative_fallthrough_requires_exact_local_registration(self):
+        fixture = self.fixture
+        fixture.init_git_base()
+        init = 'src/cann_ops_tilelang/__init__.py'
+        module = 'src/cann_ops_tilelang/newop.py'
+        fixture.write(init, 'from .ops import bar, foo\nfrom .newop import added\n')
+        fixture.write('tests/test_added.py', 'from cann_ops_tilelang import added\n')
+        definition = (
+            '@torch.library.custom_op("cann_ops_tilelang::added", mutates_args=())\n'
+            'def added(x: torch.Tensor) -> torch.Tensor:\n    return x.clone()\n'
+        )
+        call = 'torch.library.impl("cann_ops_tilelang::added", "Negative", torch.library.fallthrough_kernel)\n'
+        cases = {
+            'before declaration': call + definition,
+            'unknown operator': definition + call.replace('::added', '::other'),
+            'foreign namespace': definition + call.replace('cann_ops_tilelang', 'aten'),
+            'dynamic ID': definition + call.replace('"cann_ops_tilelang::added"', 'get_name()'),
+            'other dispatch key': definition + call.replace('Negative', 'CPU'),
+            'custom kernel': definition + call.replace('torch.library.fallthrough_kernel', 'added'),
+            'keyword': definition + call.replace(')\n', ', lib=other)\n'),
+            'shadowed torch': definition + 'torch = added\n' + call,
+            'duplicate': definition + call * 2,
+            'duplicate declaration': definition + call + definition.replace('def added(', 'def other(') + call,
+            'sys mutation': 'import sys\nsys.path.clear()\n' + definition,
+            'sys snapshot': 'import sys\nOUTPUT = sys.stdout\n' + definition,
+            'sys import from': 'from sys import stdout\n' + definition,
+            'unknown sys module': 'import sys.unverified\n' + definition,
+        }
+        for label, body in cases.items():
+            with self.subTest(case=label):
+                fixture.write(module, 'import torch\n' + body)
+                fixture.assert_selection([init, module, 'tests/test_added.py'], 'full', ['tests'], base_ref='HEAD')
+
+        # A second module may claim the same dispatcher ID under a different Python name.
+        other = 'src/cann_ops_tilelang/other.py'
+        fixture.write(init, 'from .ops import bar, foo\nfrom .newop import added\nfrom .other import other\n')
+        fixture.write(module, 'import torch\n' + definition + call)
+        fixture.write(other, 'import torch\n' + definition.replace('def added(', 'def other(') + call)
+        fixture.write('tests/test_added.py', 'from cann_ops_tilelang import added, other\n')
+        fixture.assert_selection([init, module, other, 'tests/test_added.py'], 'full', ['tests'], base_ref='HEAD')
+
+    def test_base_impl_alias_still_requires_full_scope(self):
+        fixture = self.fixture
+        fixture.write('src/cann_ops_tilelang/registry.py', 'import torch\nregister = torch.library.impl\n')
+        fixture.init_git_base()
+        init = 'src/cann_ops_tilelang/__init__.py'
+        module = 'src/cann_ops_tilelang/newop.py'
+        fixture.write(init, 'from .ops import bar, foo\nfrom .newop import added\n')
+        fixture.write(
+            module,
+            'import torch\n@torch.library.custom_op("cann_ops_tilelang::added", mutates_args=())\n'
+            'def added(x: torch.Tensor) -> torch.Tensor:\n    return x.clone()\n',
+        )
+        fixture.write('tests/test_added.py', 'from cann_ops_tilelang import added\n')
+        fixture.assert_selection([init, module, 'tests/test_added.py'], 'full', ['tests'], base_ref='HEAD')
+
     def test_unverified_or_conflicting_runtime_registration_runs_full_scope(self):
         fixture = self.fixture
         fixture.write(

@@ -90,6 +90,16 @@ def _test_file(path: str) -> bool:
 
 
 def _document(path: str) -> bool:
+    if path.startswith('docs/') and PurePosixPath(path).suffix.lower() in {
+        '.html',
+        '.png',
+        '.jpg',
+        '.jpeg',
+        '.svg',
+        '.webp',
+        '.pdf',
+    }:
+        return True
     return PurePosixPath(path).suffix.lower() in {'.md', '.rst'} or PurePosixPath(path).name in {
         'LICENSE',
         'NOTICE',
@@ -198,6 +208,50 @@ def _uses_logger_registry(node: ast.AST) -> bool:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value == 'getLogger' or node.value in _LOGGER_REGISTRY_NAMES
     return False
+
+
+def _shadows_builtin(nodes: list[ast.AST], name: str) -> bool:
+    for node in nodes:
+        match node:
+            case ast.Name(id=bound, ctx=ast.Store()) | ast.arg(arg=bound) | ast.MatchMapping(rest=bound):
+                if bound == name:
+                    return True
+            case ast.alias():
+                if (node.asname or node.name.split('.')[0]) in {name, '*'}:
+                    return True
+            case (
+                ast.FunctionDef()
+                | ast.AsyncFunctionDef()
+                | ast.ClassDef()
+                | ast.ExceptHandler()
+                | ast.MatchAs()
+                | ast.MatchStar()
+            ):
+                if node.name == name:
+                    return True
+    return False
+
+
+def _forwards_parameters(call: ast.Call, parents: dict[ast.AST, ast.AST]) -> bool:
+    # Only **locals() in a simple function return forwards its own arguments.
+    # Module/class scopes, stored dictionaries and computed lookups stay dynamic.
+    parent = parents.get(call)
+    if call.args or call.keywords:
+        return False
+    if not isinstance(parent, ast.keyword) or parent.arg is not None:
+        return False
+    current = parents.get(parent)
+    while isinstance(current, ast.Call):
+        current = parents.get(current)
+    if not isinstance(current, ast.Return):
+        return False
+    function = parents.get(current)
+    return (
+        isinstance(function, ast.FunctionDef)
+        and isinstance(parents.get(function), ast.Module)
+        and function.body[-1] is current
+        and all(_is_docstring_node(n) or isinstance(n, ast.Assert) for n in function.body[:-1])
+    )
 
 
 class DependencyGraph:
@@ -554,6 +608,12 @@ class DependencyGraph:
                         else:
                             self._record_uncertain(path, f'{path}:{node.lineno}: dynamic internal attribute access')
                 if isinstance(function, ast.Name) and function.id in {'eval', 'exec', 'globals', 'locals'}:
+                    if (
+                        function.id == 'locals'
+                        and _forwards_parameters(node, parents)
+                        and not _shadows_builtin(nodes, 'locals')
+                    ):
+                        continue
                     self._record_uncertain(path, f'{path}:{node.lineno}: dynamic namespace access')
             elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in bindings:
                 parent = parents.get(node)
@@ -802,6 +862,7 @@ _SAFE_DTYPE_NAMES = frozenset(
         'float8_e4m3fnuz',
         'float8_e5m2',
         'float8_e5m2fnuz',
+        'float8_e8m0fnu',
         'half',
         'int',
         'int8',
@@ -870,12 +931,27 @@ def _safe_external_value(node: ast.AST, ext: dict[str, str], shadowed: set[str])
     return module == 'tilelang.PassConfigKey' and bool(re.fullmatch(r'[A-Z][A-Z0-9_]*', name))
 
 
+def _torch_dtype_lookup(call: ast.Call) -> bool:
+    """Only a literal dtype lookup can never return a registration namespace."""
+    return (
+        isinstance(call.func, ast.Name)
+        and call.func.id == 'getattr'
+        and not call.keywords
+        and len(call.args) in (2, 3)
+        and isinstance(call.args[1], ast.Constant)
+        and call.args[1].value in _SAFE_DTYPE_NAMES
+        and (len(call.args) == 2 or isinstance(call.args[2], ast.Constant) and call.args[2].value is None)
+    )
+
+
 def _inert_call(
     node: ast.Call,
     ext_bindings: dict[str, str],
     internal_names: set[str],
     shadowed: set[str],
 ) -> bool:
+    if _torch_dtype_lookup(node):
+        return 'getattr' not in shadowed and _resolve_dotted_external(node.args[0], ext_bindings) == 'torch'
     resolved = _resolve_dotted_external(node.func, ext_bindings)
     allowed = resolved in _SAFE_PURE_CALLS or (
         isinstance(node.func, ast.Name) and node.func.id in _SAFE_BUILTIN_CALLS and node.func.id not in shadowed
@@ -961,9 +1037,82 @@ def _inert_value(
 
 
 def _inert_subscript(node: ast.Subscript, ext: dict[str, str], internal: set[str], shadowed: set[str]) -> bool:
+    # Rounding a numeric literal to a fixed precision is a common way to
+    # define a kernel constant. Exclude arbitrary buffers and user protocols.
+    match node:
+        case ast.Subscript(
+            value=ast.Call(func=unpack, args=[ast.Constant(fmt), data], keywords=[]), slice=ast.Constant(0)
+        ):
+            match data:
+                case ast.Call(func=pack, args=[ast.Constant(other), ast.Constant(value)], keywords=[]):
+                    return (
+                        fmt == other
+                        and fmt in {'e', 'f', 'd'}
+                        and isinstance(value, (int, float))
+                        and _resolve_dotted_external(unpack, ext) == 'struct.unpack'
+                        and _resolve_dotted_external(pack, ext) == 'struct.pack'
+                    )
     # Only verified type syntax may use subscription; an arbitrary external
     # object can implement __getitem__ or snapshot mutable configuration.
     return safe_type_expression(node, ext, shadowed | internal)
+
+
+def _numeric_expression(expr: ast.AST, names: set[str]) -> bool:
+    return all(
+        isinstance(n, (ast.BinOp, ast.operator, ast.UnaryOp, ast.unaryop, ast.Load))
+        or isinstance(n, ast.Constant)
+        and type(n.value) in (int, float)
+        or isinstance(n, ast.Name)
+        and n.id in names
+        for n in ast.walk(expr)
+    )
+
+
+def _integer_reduction(value: ast.AST, names: set[str], shadowed: set[str]) -> bool:
+    """A closed sum over literal integers cannot call an operator or change its configuration."""
+    match value:
+        case ast.Call(func=ast.Name('sum'), args=[ast.GeneratorExp(elt, [gen])], keywords=[]):
+            pass
+        case _:
+            return False
+    if gen.ifs or gen.is_async:
+        return False
+    if not isinstance(gen.iter, ast.Call) or gen.iter.keywords:
+        return False
+    func = gen.iter.func
+    if not isinstance(func, ast.Name) or func.id not in {'range', 'enumerate'} or {'sum', func.id} & shadowed:
+        return False
+    if any(not isinstance(n, (ast.Name, ast.Tuple, ast.Store)) for n in ast.walk(gen.target)):
+        return False
+    bound = {n.id for n in ast.walk(gen.target) if isinstance(n, ast.Name)}
+
+    return all(_numeric_expression(arg, names) for arg in gen.iter.args) and _numeric_expression(elt, names | bound)
+
+
+def _integer_reducer_call(value: ast.AST, reducers: set[str], shadowed: set[str]) -> bool:
+    if not isinstance(value, ast.Call) or not isinstance(value.func, ast.Name):
+        return False
+    if value.func.id not in reducers or value.keywords:
+        return False
+    if {'sum', 'enumerate', 'range'} & shadowed:
+        return False
+    return all(isinstance(arg, ast.Constant) and type(arg.value) is int for arg in value.args)
+
+
+def _single_bindings(tree: ast.Module) -> bool:
+    """Do not reuse facts about a constant or helper after any rebinding."""
+    bound = set()
+    for stmt in tree.body:
+        if isinstance(stmt, (ast.Import, ast.ImportFrom)):
+            names = [a.asname or a.name.split('.')[0] for a in stmt.names]
+        elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names = [stmt.name]
+        else:
+            names = [n.id for n in ast.walk(stmt) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)]
+        if bound.intersection(names):
+            return False
+        bound.update(names)
+    return True
 
 
 def _inert_genexp(
@@ -1102,7 +1251,7 @@ def _check_custom_op_namespace_import(node: ast.AST) -> None:
 
 
 def _check_custom_op_namespace_use(
-    node: ast.AST, parent: ast.AST | None, torch_names: set[str], library_names: set[str]
+    node: ast.AST, parent: ast.AST | None, torch_names: set[str], library_names: set[str], builtin_getattr: bool
 ) -> None:
     # Module attributes can re-export these namespaces too (factory.torch).
     # Use the same conservative alias matching as for exported factories.
@@ -1113,18 +1262,57 @@ def _check_custom_op_namespace_use(
     # Capability checks return a bool, so they cannot pass a factory to an
     # untracked caller. The existing hardware configuration uses this form.
     is_presence_check = _is_namespace_presence_check(node, parent)
+    is_dtype_lookup = (
+        builtin_getattr and isinstance(parent, ast.Call) and _torch_dtype_lookup(parent) and parent.args[0] is node
+    )
     is_direct_attribute = (
         isinstance(parent, ast.Attribute)
         and parent.value is node
         and parent.attr not in {'__dict__', '__getattr__', '__getattribute__', '_library'}
     )
-    if is_torch and not is_presence_check and not is_direct_attribute:
+    if is_torch and not any((is_presence_check, is_dtype_lookup, is_direct_attribute)):
         raise ValueError('base torch namespace escapes static registration analysis')
     if is_library and not (
         isinstance(parent, ast.Attribute) and parent.value is node and parent.attr in {'custom_op', 'register_fake'}
     ):
         raise ValueError('base torch.library namespace escapes static registration analysis')
     _check_custom_op_namespace_import(node)
+
+
+def _negative_fallthrough_id(stmt: ast.stmt) -> str | None:
+    """Recognize only the literal, standalone torch.library registration."""
+    if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Call):
+        return None
+    call = stmt.value
+    if call.keywords or len(call.args) != 3:
+        return None
+    direct = {'torch': 'torch'}
+    if _resolve_dotted_external(call.func, direct) != 'torch.library.impl':
+        return None
+    op_id = _extract_custom_op_name(call)
+    if op_id is None or not re.fullmatch(r'cann_ops_tilelang::[A-Za-z_][A-Za-z0-9_]*', op_id):
+        return None
+    _, key, kernel = call.args
+    if not isinstance(key, ast.Constant) or key.value != 'Negative':
+        return None
+    if _resolve_dotted_external(kernel, direct) != 'torch.library.fallthrough_kernel':
+        return None
+    return op_id
+
+
+def _local_negative_fallthroughs(tree: ast.Module) -> dict[ast.Expr, str]:
+    """Match one registration per local op, after its direct declaration."""
+    declared: set[str] = set()
+    registrations = {}
+    for stmt in tree.body:
+        if isinstance(stmt, ast.FunctionDef):
+            declared.update(_function_custom_op_ids(stmt, {'torch': 'torch'}))
+        elif isinstance(stmt, ast.Expr):
+            name = _negative_fallthrough_id(stmt)
+            if name is not None and name in declared:
+                declared.remove(name)
+                registrations[stmt] = name
+    return registrations
 
 
 def _registered_op_names(
@@ -1136,10 +1324,17 @@ def _registered_op_names(
     parents = {child: node for node in nodes for child in ast.iter_child_nodes(node)}
     aliases = aliases if aliases is not None else _custom_op_aliases(nodes)
     torch_names, library_names = namespace_aliases or _custom_op_namespace_aliases(nodes)
+    builtin_getattr = not _shadows_builtin(nodes, 'getattr')
+    # After merge, exempt only the two exact library reads from escape
+    # detection. Still scan every factory and reserve its ID in the base.
+    fallthrough_reads = set()
+    for stmt in _local_negative_fallthroughs(tree):
+        fallthrough_reads.update((stmt.value.func.value, stmt.value.args[2].value))
     names = set()
     for node in nodes:
         parent = parents.get(node)
-        _check_custom_op_namespace_use(node, parent, torch_names, library_names)
+        if node not in fallthrough_reads:
+            _check_custom_op_namespace_use(node, parent, torch_names, library_names, builtin_getattr)
         if not _is_custom_op_factory(node, aliases):
             continue
         if isinstance(parent, ast.Call) and parent.func is node:
@@ -1250,14 +1445,14 @@ def _inert_registration_metadata(node: ast.FunctionDef | ast.AsyncFunctionDef, c
     return all(_inert_value(value, ctx.ext, ctx.internal, ctx.shadowed, allow_internal_ref=False) for value in defaults)
 
 
-def _function_custom_op_ids(node: ast.FunctionDef | ast.AsyncFunctionDef, ctx: _BodyContext) -> list[str | None]:
+def _function_custom_op_ids(node: ast.FunctionDef | ast.AsyncFunctionDef, ext: dict[str, str]) -> list[str]:
     op_ids = []
     for decorator in node.decorator_list:
         if not isinstance(decorator, ast.Call):
             continue
-        resolved = _resolve_dotted_external(decorator.func, ctx.ext)
-        if resolved == 'torch.library.custom_op':
-            op_ids.append(_extract_custom_op_name(decorator))
+        resolved = _resolve_dotted_external(decorator.func, ext)
+        if resolved == 'torch.library.custom_op' and (name := _extract_custom_op_name(decorator)) is not None:
+            op_ids.append(name)
     return op_ids
 
 
@@ -1289,10 +1484,13 @@ class _InitializerSafety:
         self.base_roots: set[str] = set()
         self.base_paths: set[str] | None = None
         self.base_custom_ops: frozenset[str] | None = None
+        self.new_op_declarations: dict[str, ast.Call] = {}
         self.order_independent_cache: dict[str, bool] = {}
         self.active: set[str] = set()
         self.executed: set[str] = set()
         self.allowed_loaded: set[str] = set()
+        self.next_import: str | None = None
+        self.numeric_constants: dict[str, set[str]] = {}
         self.verified_packages: set[str] = set()
         self.pending_verified_packages: set[str] = set()
         self.path_modules = {path: module for module, path in graph.modules.items()}
@@ -1300,14 +1498,16 @@ class _InitializerSafety:
     @staticmethod
     def _record_external_import(node: ast.Import | ast.ImportFrom, ctx: _BodyContext) -> bool:
         if isinstance(node, ast.Import):
-            if any(alias.name.split('.')[0] not in _SAFE_EXTERNAL_ROOTS for alias in node.names):
+            # sys is already loaded. Do not allow arbitrary from-sys bindings or submodules.
+            if any(a.name != 'sys' and a.name.split('.')[0] not in _SAFE_EXTERNAL_ROOTS for a in node.names):
                 return False
             for alias in node.names:
                 local = alias.asname or alias.name.split('.')[0]
                 ctx.bind_local(local)
                 ctx.ext[local] = alias.name if alias.asname else alias.name.split('.')[0]
             return True
-        if node.level or not node.module or node.module.split('.')[0] not in _SAFE_EXTERNAL_ROOTS:
+        fraction = node.module == 'fractions' and all(alias.name == 'Fraction' for alias in node.names)
+        if node.level or not node.module or not (fraction or node.module.split('.')[0] in _SAFE_EXTERNAL_ROOTS):
             return False
         if any(alias.name == '*' for alias in node.names):
             return False
@@ -1447,7 +1647,10 @@ class _InitializerSafety:
             # A package's existing function export takes precedence over a
             # same-name file. Only otherwise can from-package import load it.
             child = f'{base}.{alias.name}'
-            if alias.name not in old.exports and self._base_source(child) is not None:
+            # In a package initializer, "from . import child" refers to the
+            # child module itself, not a separately defined same-name export.
+            exported = old.exports.get(alias.name)
+            if exported in (None, Reference(base, (alias.name,))) and self._base_source(child) is not None:
                 targets.append(child)
         return targets
 
@@ -1514,7 +1717,14 @@ class _InitializerSafety:
             # Trust cached execution for old entries, entries after all old
             # imports, or a new alias in the very next old import's own module.
             can_trust = trust_loaded and (is_old or position == len(old.execution_order) or same_next_module)
-            self._check_reference(entry[1], can_trust)
+            previous = self.next_import
+            self.next_import = (
+                next_old[1].module if trust_loaded and not can_trust and isinstance(next_old, tuple) else None
+            )
+            try:
+                self._check_reference(entry[1], can_trust)
+            finally:
+                self.next_import = previous
 
     def _same_initialization_target(self, added: Reference, existing: Reference) -> bool:
         if added.module != existing.module:
@@ -1557,11 +1767,15 @@ class _InitializerSafety:
         for path in result.stdout.splitlines():
             if not path.endswith('.py'):
                 continue
-            source = _git_run(self.root, 'show', f'{self.base_ref}:{path}')
-            if source is None or source.returncode != 0:
+            if path in self.path_modules:
+                source = self._base_source(self.path_modules[path])
+            else:
+                previous = _git_run(self.root, 'show', f'{self.base_ref}:{path}')
+                source = previous.stdout if previous and previous.returncode == 0 else None
+            if source is None:
                 raise ValueError(f'{path}: cannot read base custom_op registrations')
             try:
-                tree = ast.parse(source.stdout, filename=path)
+                tree = ast.parse(source, filename=path)
             except SyntaxError as error:
                 raise ValueError(f'{path}: cannot parse base custom_op registrations') from error
             trees.append(tree)
@@ -1645,6 +1859,97 @@ class _InitializerSafety:
             pending.extend(self.base_imports.get(current, ()))
         return True
 
+    def _passive_prefix(self, module: str, target: str | None, seen: set[str]) -> bool:
+        """Walk unchanged eager imports up to target. Check crossed siblings in full."""
+        if module in seen or module in self.graph.packages or module not in self.allowed_loaded:
+            return False
+        if module.rpartition('.')[0] not in self.active or not self._unchanged_dependencies(module):
+            return False
+        tree = self.graph.trees[module]
+        if _has_import_hook(tree) or not _single_bindings(tree):
+            return False
+        ctx = _BodyContext(_has_postponed_annotations(tree), {}, set(), set(), set(), set(), set())
+        integers, reducers = set(), set()
+        for node in tree.body:
+            if _is_docstring_node(node):
+                continue
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                if not self._record_leaf_import(module, node, ctx):
+                    return False
+                for dep in self._explicit_modules(module, node):
+                    if dep in self.graph.packages:
+                        return False
+                    if dep == target:
+                        return True
+                    if dep not in self.executed and not self._passive_prefix(dep, None, seen | {module}):
+                        return False
+                continue
+            if target is not None:
+                return False
+            match node:
+                case ast.Assign(targets=[ast.Name(name)], value=value) if _ordinary_binding(name):
+                    if isinstance(value, ast.Constant) and type(value.value) is int:
+                        integers.add(name)
+                    if _integer_reduction(value, integers, ctx.shadowed) or _integer_reducer_call(
+                        value, reducers, ctx.shadowed
+                    ):
+                        ctx.bind_local(name)
+                        continue
+                case ast.FunctionDef(args=args, body=[ast.Return(expr)], decorator_list=[]) if args.vararg:
+                    only_varargs = not any((args.args, args.posonlyargs, args.kwonlyargs, args.kwarg))
+                    if only_varargs and _integer_reduction(expr, {args.vararg.arg}, ctx.shadowed | {args.vararg.arg}):
+                        reducers.add(node.name)
+            if not self._check_statement(node, ctx):
+                return False
+        return target is None
+
+    def _can_advance_snapshot(self, module: str) -> bool:
+        # Only an unchanged leaf that the very next old module imports before
+        # any stateful code. Never mark getenv as generally order independent.
+        if not self.next_import or module.rpartition('.')[0] not in self.active or module in self.graph.packages:
+            return False
+        tree = self.graph.trees[module]
+        if not _single_bindings(tree):
+            return False
+        ctx = _BodyContext(_has_postponed_annotations(tree), {}, set(), set(), set(), set(), set())
+        strings, dictionaries = set(), set()
+        has_snapshot = False
+
+        def environment_read(value: ast.AST) -> bool:
+            match value:
+                case ast.Call(func=func, args=[ast.Name(key)], keywords=[]):
+                    return key in strings and _resolve_dotted_external(func, ctx.ext) == 'os.getenv'
+            return False
+
+        for node in tree.body:
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                if self._explicit_modules(module, node) or not self._record_leaf_import(module, node, ctx):
+                    return False
+                continue
+            match node:
+                case ast.Assign(targets=[ast.Name(name)], value=value) if _ordinary_binding(name):
+                    match value:
+                        case ast.Constant(str()):
+                            strings.add(name)
+                        case ast.Dict():
+                            dictionaries.add(name)
+                        case ast.Call(func=ast.Attribute(ast.Name(src), 'copy'), args=[], keywords=[]) if (
+                            src in dictionaries
+                        ):
+                            dictionaries.add(name)
+                            ctx.bind_local(name)
+                            continue
+                    parts = value.elts if isinstance(value, ast.Tuple) else [value]
+                    if any(environment_read(p) for p in parts) and all(
+                        isinstance(p, ast.Name) or environment_read(p) for p in parts
+                    ):
+                        has_snapshot = True
+                        ctx.bind_local(name)
+                        continue
+            if not self._check_statement(node, ctx):
+                return False
+        return has_snapshot and self._passive_prefix(self.next_import, module, set())
+
     def _check_namespace_package(self, module: str, trust_loaded: bool) -> None:
         if module not in self.graph.packages:
             raise ValueError(f'{module}: cannot inspect imported module initialization')
@@ -1669,6 +1974,9 @@ class _InitializerSafety:
         else:
             self._check_body(module, tree, trust_loaded)
 
+    def _can_reuse_initialization(self, module: str, trust_loaded: bool) -> bool:
+        return trust_loaded or self._is_order_independent(module) or self._can_advance_snapshot(module)
+
     def _check_module(self, module: str, trust_loaded: bool) -> None:
         if module in self.active or module in self.executed:
             return
@@ -1683,7 +1991,7 @@ class _InitializerSafety:
         unchanged_in_scope = (
             module in self.allowed_loaded and source == current and self._unchanged_dependencies(module)
         )
-        if unchanged_in_scope and (trust_loaded or self._is_order_independent(module)):
+        if unchanged_in_scope and self._can_reuse_initialization(module, trust_loaded):
             self.executed.add(module)
             for imported in sorted(self.base_imports.get(module, ())):
                 self._check_module(imported, True)
@@ -1703,13 +2011,26 @@ class _InitializerSafety:
 
     def _check_body(self, module: str, tree: ast.Module, trust_loaded: bool) -> None:
         ctx = _BodyContext(_has_postponed_annotations(tree), {}, set(), set(), set(), set(), set())
+        fallthroughs = _local_negative_fallthroughs(tree)
         for node in tree.body:
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 self._check_import(module, node, trust_loaded, ctx)
+            elif node in fallthroughs:
+                # local_op_ids contains only earlier custom_ops checked against the base.
+                if ctx.ext.get('torch') != 'torch' or fallthroughs[node] not in ctx.local_op_ids:
+                    raise ValueError(f'{self.graph.modules[module]}:{node.lineno}: unverified Negative registration')
             elif not self._check_statement(node, ctx):
                 raise ValueError(
                     f'{self.graph.modules[module]}:{node.lineno}: cannot prove import-time execution inert'
                 )
+        # Only propagate numbers from a fully checked new module. A name
+        # imported from the existing tree may have been rebound at runtime.
+        if self._base_source(module) is None and _single_bindings(tree):
+            constants: set[str] = set()
+            for stmt in tree.body:
+                if isinstance(stmt, ast.Assign) and _numeric_expression(stmt.value, constants):
+                    constants.update(t.id for t in stmt.targets if isinstance(t, ast.Name))
+            self.numeric_constants[module] = constants
 
     def _check_import(
         self, module: str, node: ast.Import | ast.ImportFrom, trust_loaded: bool, ctx: _BodyContext
@@ -1725,19 +2046,27 @@ class _InitializerSafety:
             return
         if isinstance(node, ast.Import) and any(not _internal(alias.name) for alias in node.names):
             raise ValueError(f'{module}:{node.lineno}: cannot prove external import initialization inert')
-        for local, _ in self.graph.import_bindings(module, node):
-            ctx.bind_local(local, tainted=True)
         for target in imported:
             self._check_module(target, trust_loaded)
-        if isinstance(node, ast.ImportFrom):
-            for _, reference in self.graph.import_bindings(module, node):
+        for local, reference in self.graph.import_bindings(module, node):
+            numeric = False
+            if isinstance(node, ast.ImportFrom):
                 self._check_reference(reference, trust_loaded)
+                numeric = len(reference.names) == 1 and reference.names[0] in self.numeric_constants.get(
+                    reference.module, ()
+                )
+            ctx.bind_local(local, tainted=not numeric)
 
     def _check_custom_op_decorator(self, decorator: ast.AST, resolved: str | None, ctx: _BodyContext) -> bool:
         if resolved == 'torch.library.custom_op' and isinstance(decorator, ast.Call):
             op_id = _extract_custom_op_name(decorator)
-            valid_id = op_id is not None and bool(re.fullmatch(r'cann_ops_tilelang::[A-Za-z_][A-Za-z0-9_]*', op_id))
-            return valid_id and op_id not in self._base_custom_ops()
+            if op_id is None or not re.fullmatch(r'cann_ops_tilelang::[A-Za-z_][A-Za-z0-9_]*', op_id):
+                return False
+            if op_id in self._base_custom_ops():
+                return False
+            # Multiple exports may revisit one declaration, but two distinct
+            # declarations must never claim the same dispatcher entry.
+            return self.new_op_declarations.setdefault(op_id, decorator) is decorator
         if resolved == 'torch.library.register_fake' and isinstance(decorator, ast.Call):
             op_id = _extract_custom_op_name(decorator)
             return op_id is not None and op_id in ctx.local_op_ids
@@ -1756,7 +2085,7 @@ class _InitializerSafety:
             return target.value.id in ctx.local_custom_ops
         return False
 
-    def _check_class_body_stmt(self, stmt: ast.AST, ctx: _BodyContext) -> bool:
+    def _check_class_body_stmt(self, stmt: ast.AST, ctx: _BodyContext, *, plain_class: bool) -> bool:
         if _is_docstring_node(stmt) or isinstance(stmt, ast.Pass):
             return True
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -1766,9 +2095,12 @@ class _InitializerSafety:
                 isinstance(dec, ast.Name) and dec.id in _SAFE_METHOD_DECORATORS and dec.id not in ctx.shadowed
                 for dec in stmt.decorator_list
             )
-            # Class creation can invoke __init_subclass__, __set_name__ and
-            # Enum constructors. Unknown hooks are not deferred function code.
-            if not decs_ok or not _inert_definition(stmt, ctx.postponed, ctx.ext, ctx.internal, ctx.shadowed):
+            # An ordinary class does not instantiate itself at definition
+            # time. Enum members and metaclasses can invoke constructors.
+            constructor = plain_class and stmt.name == '__init__' and not stmt.decorator_list
+            if not decs_ok or not _inert_definition(
+                stmt, ctx.postponed, ctx.ext, ctx.internal, ctx.shadowed, allow_dunder=constructor
+            ):
                 return False
             ctx.bind_local(stmt.name)
             return True
@@ -1786,18 +2118,25 @@ class _InitializerSafety:
         if not all(self._is_safe_class_base(base, ctx) for base in node.bases):
             return False
         class_ctx = ctx.fork()
-        if not all(self._check_class_body_stmt(stmt, class_ctx) for stmt in node.body):
+        plain = not node.bases and not node.decorator_list
+        if not all(self._check_class_body_stmt(stmt, class_ctx, plain_class=plain) for stmt in node.body):
             return False
-        plain_record = (
+        named_tuple = (
             len(node.bases) == 1
             and _resolve_dotted_external(node.bases[0], ctx.ext) == 'typing.NamedTuple'
             and not node.decorator_list
-            and all(
-                _is_docstring_node(s)
-                or isinstance(s, ast.AnnAssign)
-                and safe_type_expression(s.annotation, ctx.ext, ctx.shadowed)
-                for s in node.body
-            )
+        )
+        dataclass_record = (
+            not node.bases
+            and len(node.decorator_list) == 1
+            and isinstance(node.decorator_list[0], ast.Call)
+            and _resolve_dotted_external(node.decorator_list[0].func, ctx.ext) == 'dataclasses.dataclass'
+        )
+        plain_record = (named_tuple or dataclass_record) and all(
+            _is_docstring_node(s)
+            or isinstance(s, ast.AnnAssign)
+            and safe_type_expression(s.annotation, ctx.ext, ctx.shadowed)
+            for s in node.body
         )
         ctx.bind_local(node.name)
         ctx.local_classes.add(node.name)
@@ -1823,7 +2162,7 @@ class _InitializerSafety:
             return False
         if _requires_registration_metadata(node, ctx) and not _inert_registration_metadata(node, ctx):
             return False
-        new_ops = _function_custom_op_ids(node, ctx)
+        new_ops = _function_custom_op_ids(node, ctx.ext)
         ctx.bind_local(node.name)
         if new_ops:
             ctx.local_custom_ops.add(node.name)
@@ -1941,6 +2280,7 @@ def _classify_changed_paths(
         for pattern in full_patterns:
             if fnmatchcase(path, pattern):
                 return f'{path}: full-test rule {pattern}'
+    for path in paths:
         # Keep CI-only adjustments available without forcing operator tests.
         # Explicit full-test rules above still take precedence.
         if _document(path) or path == 'OAT.xml' or path.startswith('.gitcode/'):

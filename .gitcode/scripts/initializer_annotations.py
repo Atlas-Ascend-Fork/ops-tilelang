@@ -64,8 +64,12 @@ _EXTERNAL_TYPES = _EXTERNAL_GENERICS | frozenset(
         'torch.dtype',
         'torch.types.Number',
         'tilelang.ascend.language.dtype',
+        'tilelang.ascend.language.Tensor',
+        'tilelang.ascend.language.int32',
         'tilelang.ascend.language.PrimFunc',
         'tilelang.language.dtype',
+        'tilelang.language.Tensor',
+        'tilelang.language.int32',
         'tilelang.language.PrimFunc',
         'tvm.tir.PrimFunc',
     }

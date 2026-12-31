@@ -138,6 +138,11 @@ if [[ "${TK_RUN_BENCHMARK:-0}" == "1" ]]; then
     exit "${rc}"
 fi
 
+# Only PR functional tests opt in. Nightly runs every target.
+if [[ "${UT_FAIL_FAST:-0}" == 1 ]]; then
+    pytest_targets+=(-x)
+fi
+
 run_pytest_for_target() {
     local target="$1"
     local rc=0
@@ -161,6 +166,9 @@ for target in ${UT_TARGETS}; do
     if ! run_pytest_for_target "${target}"; then
         echo ">>> UT FAILED for target: ${target}" >&2
         overall_status=1
+        if [[ "${UT_FAIL_FAST:-0}" == 1 ]]; then
+            break
+        fi
     fi
 done
 
