@@ -85,6 +85,7 @@ __all__ = [
     'get_prompt_logprobs_tensor',
     'get_sum_smaller_probs',
     'hadamard_transform',
+    'image_resize_normalize',
     'index_add',
     'index_add_inplace',
     'index_select',
@@ -211,6 +212,7 @@ from .moe import (
 from .multimodal import (
     attn_rel_h_rel_w,
     bmp_to_patches,
+    image_resize_normalize,
     prepare_image_attn_pos_id,
     replace_input_embeds,
     shuffle_image_tokens,
