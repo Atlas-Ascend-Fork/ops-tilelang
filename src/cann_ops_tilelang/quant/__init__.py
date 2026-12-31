@@ -1,6 +1,7 @@
 """Quantization operators for Ascend."""
 
 __all__ = [
+    'weight_quant_batch_matmul',
     'cast_back',
     'per_block_cast',
     'per_block_cast_lossless',
@@ -38,3 +39,4 @@ from .swiglu_forward import (
     swiglu_forward_and_per_token_cast_with_clamped_count,
     swiglu_forward_with_clamped_count,
 )
+from .weight_quant_batch_matmul import weight_quant_batch_matmul

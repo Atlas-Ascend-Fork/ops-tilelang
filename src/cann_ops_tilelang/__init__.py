@@ -35,6 +35,8 @@ __all__ = [
     'mhc_reduce_partials_and_rmsnorm_forward',
     'mhc_sinkhorn_backward',
     'mhc_sinkhorn_forward',
+    'weight_quant_batch_matmul',
+    'grouped_matmul_swiglu_quant',
     'moe_topk_gate',
     'moe_topk_gate_with_unmapped_topk_idx',
     'normalize_weight',
@@ -199,7 +201,13 @@ from .mhc import (
     mhc_sinkhorn_backward,
     mhc_sinkhorn_forward,
 )
-from .moe import moe_topk_gate, moe_topk_gate_with_unmapped_topk_idx, normalize_weight, topk_gate
+from .moe import (
+    grouped_matmul_swiglu_quant,
+    moe_topk_gate,
+    moe_topk_gate_with_unmapped_topk_idx,
+    normalize_weight,
+    topk_gate,
+)
 from .multimodal import (
     attn_rel_h_rel_w,
     bmp_to_patches,
@@ -253,6 +261,7 @@ from .quant import (
     swiglu_forward_and_per_token_cast_with_clamped_count,
     swiglu_forward_with_clamped_count,
     unpack_from_e2m1fn_x2,
+    weight_quant_batch_matmul,
 )
 from .sampling import (
     apply_token_bitmask_inplace,
